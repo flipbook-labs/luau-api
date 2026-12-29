@@ -134,7 +134,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.strContains(markdown, "| `Story` | 4 changes (`.controls`, `.id`, `.name`, +1 more) |")
 	end)
 
-	suite:case("links only the baseline source definition and links the entry module in the footer", function()
+	suite:case("links only the baseline source definition and separates the linked entry module footer", function()
 		local locatedChange = table.clone(loadChange)
 		locatedChange.location = {
 			file = "src/load.luau",
@@ -154,7 +154,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.eq(markdown:find("blob/ae7ffbd47e2e29eb61b82e439eda2058ff19591d/src/load.luau", 1, true), nil)
 		assert.strContains(
 			markdown,
-			"The public API is every value and type that [`src/init.luau`](https://github.com/flipbook-labs/storyteller/blob/ae7ffbd47e2e29eb61b82e439eda2058ff19591d/src/init.luau) exports."
+			"---\n\n<sub>The public API is every value and type that [`src/init.luau`](https://github.com/flipbook-labs/storyteller/blob/ae7ffbd47e2e29eb61b82e439eda2058ff19591d/src/init.luau) exports."
 		)
 	end)
 
@@ -167,17 +167,40 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.strContains(markdown, "Parameter `id`: Removed union member Id&lt;string>")
 	end)
 
-	suite:case("shows new exports uncollapsed with each symbol name above its Luau snippet", function()
-		local additive = formatMarkdownReport(makeReport({ newExport }))
-		local breaking = formatMarkdownReport(makeReport({ newExport, loadChange }))
+	suite:case("merges same-named value and type new exports under one uncollapsed bold header", function()
+		local valueExport: types.ApiChange = {
+			exportKind = ExportKind.Value,
+			changeKind = ChangeKind.Added,
+			severity = Severity.Additive,
+			exportName = "RequestPriority",
+			path = "RequestPriority",
+			message = 'Added value export "RequestPriority"',
+			declaration = 'RequestPriority: { Background: "Background", Interactive: "Interactive" }',
+		}
+		local typeExport: types.ApiChange = {
+			exportKind = ExportKind.Type,
+			changeKind = ChangeKind.Added,
+			severity = Severity.Additive,
+			exportName = "RequestPriority",
+			path = "RequestPriority",
+			message = 'Added exported type "RequestPriority"',
+			declaration = 'export type RequestPriority = "Background" | "Interactive"',
+		}
 
-		for _, markdown in { additive, breaking } do
-			assert.eq(markdown:find("<summary>✨", 1, true), nil)
-			assert.strContains(
-				markdown,
-				"### ✨ New exports\n\n**Id**\n\n```luau\nexport type Id<T> = T | number\n```"
-			)
-		end
+		local markdown = formatMarkdownReport(makeReport({
+			valueExport,
+			newExport,
+			typeExport,
+			loadChange,
+		}))
+
+		assert.strContains(markdown, "1 breaking change, 2 new exports.")
+		assert.eq(markdown:find("<summary>✨", 1, true), nil)
+		assert.strContains(
+			markdown,
+			'### ✨ New exports\n\n**RequestPriority**\n\n```luau\nRequestPriority: { Background: "Background", Interactive: "Interactive" }\nexport type RequestPriority = "Background" | "Interactive"\n```'
+		)
+		assert.strContains(markdown, "**Id**\n\n```luau\nexport type Id<T> = T | number\n```")
 	end)
 
 	suite:case("shows a removed export under breaking changes", function()
@@ -197,45 +220,40 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.strContains(markdown, "**1 removed export**\n\n```luau\nload: () -> ()\n```")
 	end)
 
-	suite:case(
-		"merges regressed and warned unchecked exports into one open section without a nested dropdown",
-		function()
-			local report = makeReport({ loadChange }, {
-				{
-					exportKind = ExportKind.Value,
-					name = "render",
-				},
-			})
-			report.warnings = {
-				{
-					exportKind = ExportKind.Value,
-					exportName = "render",
-					message = 'Skipped value export "render" because luau-lsp --annotate failed to print its type',
-				},
-			}
+	suite:case("merges regressed and warned unchecked exports cleanly without repeating names", function()
+		local report = makeReport({ loadChange }, {
+			{
+				exportKind = ExportKind.Value,
+				name = "render",
+			},
+		})
+		report.warnings = {
+			{
+				exportKind = ExportKind.Value,
+				exportName = "render",
+				message = 'Skipped value export "render" because luau-lsp --annotate failed to print its type',
+			},
+		}
 
-			local markdown = formatMarkdownReport(report)
+		local markdown = formatMarkdownReport(report)
 
-			assert.eq(markdown:find("> [!CAUTION]", 1, true), nil)
-			assert.eq(markdown:find("> [!WARNING]", 1, true), nil)
-			assert.eq(markdown:find("<summary>🔍", 1, true), nil)
-			assert.strContains(markdown, "### 🔍 Unchecked exports")
-			assert.strContains(
-				markdown,
-				"`render` resolved in `v1.17.0` but couldn't be resolved in ae7ffbd47e2e29eb61b82e439eda2058ff19591d, so changes couldn't be checked."
-			)
-			assert.strContains(
-				markdown,
-				'| `render` | Skipped value export "render" because luau-lsp --annotate failed to print its type |'
-			)
+		assert.eq(markdown:find("> [!CAUTION]", 1, true), nil)
+		assert.eq(markdown:find("> [!WARNING]", 1, true), nil)
+		assert.eq(markdown:find("<summary>🔍", 1, true), nil)
+		assert.strContains(markdown, "1 breaking change, 1 unchecked export.")
+		assert.strContains(markdown, "### 🔍 Unchecked exports")
+		assert.strContains(
+			markdown,
+			"Resolved in `v1.17.0` but not in ae7ffbd47e2e29eb61b82e439eda2058ff19591d, so changes couldn't be checked."
+		)
+		assert.strContains(markdown, "| `render` | `luau-lsp --annotate` failed to print its type |")
 
-			local breakingAt = markdown:find("### 💥 Breaking changes", 1, true)
-			local uncheckedAt = markdown:find("### 🔍 Unchecked exports", 1, true)
-			assert.that(breakingAt ~= nil and uncheckedAt ~= nil and uncheckedAt > breakingAt)
-		end
-	)
+		local breakingAt = markdown:find("### 💥 Breaking changes", 1, true)
+		local uncheckedAt = markdown:find("### 🔍 Unchecked exports", 1, true)
+		assert.that(breakingAt ~= nil and uncheckedAt ~= nil and uncheckedAt > breakingAt)
+	end)
 
-	suite:case("surfaces breaking type changes without prescriptive bump admonitions", function()
+	suite:case("surfaces breaking type changes and compatible changes under consistent headings", function()
 		local report: types.ApiDiffReport = {
 			schemaVersion = 1,
 			baselineRef = "v1.17.0",
@@ -270,9 +288,9 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 					changeKind = ChangeKind.Added,
 					severity = Severity.Additive,
 					exportName = "loadStories",
-					path = "loadStories",
-					message = "Added value export",
-					after = "(module: ModuleScript) -> ()",
+					path = "loadStories(storyId)",
+					message = 'Added optional parameter "storyId"',
+					after = "string?",
 				},
 			},
 			noLongerResolved = {},
@@ -286,26 +304,23 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 
 		local markdown = formatMarkdownReport(report)
 
-		assert.strContains(markdown, "2 breaking type changes, 1 compatible change")
+		assert.strContains(markdown, "2 breaking changes, 1 compatible change, 1 unchecked export.")
 		assert.eq(markdown:find("> [!CAUTION]", 1, true), nil)
-		assert.eq(markdown:find("> [!WARNING]", 1, true), nil)
-		assert.eq(markdown:find("> [!TIP]", 1, true), nil)
 		assert.eq(markdown:find("version bump", 1, true), nil)
-		assert.strContains(markdown, "### ⚠️ Breaking type changes")
-		assert.eq(markdown:find("### 💥 Breaking changes", 1, true), nil)
+		assert.strContains(markdown, "### 💥 Breaking changes")
+		assert.eq(markdown:find("#### Types", 1, true), nil)
 		assert.strContains(markdown, "| `Story` | `.controls`: Changed from optional to required |")
 		assert.strContains(
 			markdown,
 			"**1 removed type export**\n\n```luau\nexport type LegacyStory = { name: string }\n```"
 		)
-		assert.strContains(markdown, "1 compatible change")
-		assert.strContains(markdown, "loadStories")
-		assert.strContains(markdown, "couldn't be compared")
+		assert.strContains(markdown, "### 🌱 Compatible changes")
+		assert.strContains(markdown, '| `loadStories` | Added optional parameter "storyId" |')
 		assert.strContains(markdown, "<summary>🔍 <b>Unchecked exports (1)</b></summary>")
 		assert.strContains(markdown, "dynamicExport")
 	end)
 
-	suite:case("separates breaking value changes from breaking type changes when both exist", function()
+	suite:case("splits breaking values and types into subheadings when both exist", function()
 		local typeChange: types.ApiChange = {
 			exportKind = ExportKind.Type,
 			changeKind = ChangeKind.Modified,
@@ -319,11 +334,9 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 
 		local markdown = formatMarkdownReport(makeReport({ loadChange, typeChange, newExport }))
 
-		assert.strContains(markdown, "1 breaking change, 1 breaking type change, 1 compatible change")
-		assert.eq(markdown:find("> [!CAUTION]", 1, true), nil)
-		assert.eq(markdown:find("version bump", 1, true), nil)
-		assert.strContains(markdown, "### 💥 Breaking changes")
-		assert.strContains(markdown, "### ⚠️ Breaking type changes")
+		assert.strContains(markdown, "2 breaking changes, 1 new export.")
+		assert.strContains(markdown, "### 💥 Breaking changes\n\n#### Values")
+		assert.strContains(markdown, "#### Types")
 		assert.strContains(markdown, "| `load` | Parameter `id` changed from `string \\| number` to `Id<string>` |")
 		assert.strContains(markdown, '| `BooleanControl` | `.type` changed from `ControlType` to `"Boolean"` |')
 		assert.strContains(markdown, "### ✨ New exports\n\n**Id**\n\n```luau\nexport type Id<T> = T | number\n```")
@@ -386,7 +399,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		})
 
 		assert.eq(markdown:find("no changes.", 1, true), nil)
-		assert.strContains(markdown, "some exports couldn't be compared")
+		assert.strContains(markdown, "1 unchecked export.")
 		assert.strContains(markdown, "render is unresolved")
 	end)
 end)

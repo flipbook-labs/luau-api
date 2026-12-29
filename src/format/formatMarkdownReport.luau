@@ -20,6 +20,11 @@ type ExportGroup = {
 	changes: { types.ApiChange },
 }
 
+type NewExportGroup = {
+	name: string,
+	declarations: { string },
+}
+
 local function pluralize(count: number, noun: string): string
 	return `{count} {noun}{if count == 1 then "" else "s"}`
 end
@@ -241,11 +246,10 @@ end
 
 -- Lists whole exports in a code block, with a blank line around each one that
 -- takes up several lines.
-local function formatDeclarations(changes: { types.ApiChange }): string
+local function joinDeclarations(declarations: { string }): string
 	local source = ""
 	local wasMultiline = false
-	for index, change in changes do
-		local declaration = change.declaration or change.path
+	for index, declaration in declarations do
 		local isMultiline = declaration:find("\n", 1, true) ~= nil
 		if index > 1 then
 			source ..= if isMultiline or wasMultiline then "\n\n" else "\n"
@@ -256,18 +260,54 @@ local function formatDeclarations(changes: { types.ApiChange }): string
 	return `\`\`\`luau\n{source}\n\`\`\``
 end
 
-local function formatNewExports(changes: { types.ApiChange }): string
-	local blocks: { string } = {}
+local function formatDeclarations(changes: { types.ApiChange }): string
+	local declarations: { string } = {}
 	for _, change in changes do
-		local name = getExportName(change):gsub("&", "&amp;"):gsub("<", "&lt;")
+		table.insert(declarations, change.declaration or change.path)
+	end
+	return joinDeclarations(declarations)
+end
+
+local function groupNewExports(changes: { types.ApiChange }): { NewExportGroup }
+	local groups: { NewExportGroup } = {}
+	local groupIndexes: { [string]: number } = {}
+	for _, change in changes do
+		local name = getExportName(change)
 		local declaration = change.declaration or change.path
-		table.insert(blocks, `**{name}**\n\n\`\`\`luau\n{declaration}\n\`\`\``)
+		local groupIndex = groupIndexes[name]
+		if groupIndex then
+			table.insert(groups[groupIndex].declarations, declaration)
+		else
+			table.insert(groups, {
+				name = name,
+				declarations = { declaration },
+			})
+			groupIndexes[name] = #groups
+		end
+	end
+	return groups
+end
+
+local function formatNewExports(groups: { NewExportGroup }): string
+	local blocks: { string } = {}
+	for _, group in groups do
+		local heading = group.name:gsub("&", "&amp;"):gsub("<", "&lt;")
+		table.insert(blocks, `**{heading}**\n\n{joinDeclarations(group.declarations)}`)
 	end
 	return table.concat(blocks, "\n\n")
 end
 
 local function formatDetails(summary: string, body: string, isOpen: boolean): string
 	return `<details{if isOpen then " open" else ""}>\n<summary>{summary}</summary>\n\n{body}\n\n</details>`
+end
+
+-- The Export column already names the export, so strip the redundant prefix from
+-- extraction warnings when rendering the Why column.
+local function formatWarningReason(message: string): string
+	local trimmed = message:gsub('^Skipped value export "[^"]+" because ', "")
+	trimmed = trimmed:gsub('^Skipped exported type "[^"]+" because ', "")
+	trimmed = trimmed:gsub("luau%-lsp %-%-annotate", "`luau-lsp --annotate`")
+	return escapeText(trimmed)
 end
 
 local function formatWarningTable(warnings: { types.ApiWarning }): string
@@ -281,102 +321,118 @@ local function formatWarningTable(warnings: { types.ApiWarning }): string
 			elseif warning.exportKind == ExportKind.Value then "Every value"
 			elseif warning.exportKind == ExportKind.Type then "Every type"
 			else "–"
-		table.insert(lines, `| {export} | {escapeText(warning.message)} |`)
+		table.insert(lines, `| {export} | {formatWarningReason(warning.message)} |`)
 	end
 	return table.concat(lines, "\n")
 end
 
+local function countUncheckedExports(report: types.ApiDiffReport): (number, boolean)
+	local names: { [string]: boolean } = {}
+	local count = 0
+	local hasUnnamed = false
+
+	for _, export in report.noLongerResolved do
+		local key = `{export.exportKind}\0{export.name}`
+		if not names[key] then
+			names[key] = true
+			count += 1
+		end
+	end
+	for _, warning in report.warnings do
+		if warning.exportName then
+			local key = `{warning.exportKind or ""}\0{warning.exportName}`
+			if not names[key] then
+				names[key] = true
+				count += 1
+			end
+		else
+			hasUnnamed = true
+		end
+	end
+
+	return count, hasUnnamed
+end
+
+local function warningsMatchRegressedOnly(report: types.ApiDiffReport): boolean
+	if #report.warnings == 0 then
+		return false
+	end
+	local regressed: { [string]: boolean } = {}
+	for _, export in report.noLongerResolved do
+		regressed[export.name] = true
+	end
+	for _, warning in report.warnings do
+		if not warning.exportName or not regressed[warning.exportName] then
+			return false
+		end
+	end
+	return true
+end
+
 local function formatVerdict(
 	breakingCount: number,
-	breakingTypeCount: number,
+	newExportCount: number,
 	compatibleCount: number,
-	hasUnchecked: boolean
+	uncheckedCount: number,
+	hasUnnamedUnchecked: boolean
 ): string
 	local parts: { string } = {}
 	if breakingCount > 0 then
 		table.insert(parts, pluralize(breakingCount, "breaking change"))
 	end
-	if breakingTypeCount > 0 then
-		table.insert(parts, pluralize(breakingTypeCount, "breaking type change"))
+	if newExportCount > 0 then
+		table.insert(parts, pluralize(newExportCount, "new export"))
 	end
 	if compatibleCount > 0 then
 		table.insert(parts, pluralize(compatibleCount, "compatible change"))
 	end
-
-	local verdict = if #parts > 0 then table.concat(parts, ", ") else "no changes"
-	if hasUnchecked then
-		return `{verdict}, but some exports couldn't be compared`
+	if uncheckedCount > 0 then
+		table.insert(parts, pluralize(uncheckedCount, "unchecked export"))
+	elseif hasUnnamedUnchecked then
+		table.insert(parts, "some exports couldn't be checked")
 	end
-	return verdict
+
+	if #parts == 0 then
+		return "no changes"
+	end
+	return table.concat(parts, ", ")
 end
 
--- Turns a report into the Markdown that CI posts on a pull request.
-local function formatMarkdownReport(report: types.ApiDiffReport, options: Options?): string
-	local repoUrl = normalizeRepoUrl(if options then options.repoUrl else nil)
-	local breaking: { types.ApiChange } = {}
-	local removedExports: { types.ApiChange } = {}
-	local breakingTypes: { types.ApiChange } = {}
-	local removedTypes: { types.ApiChange } = {}
-	local compatible: { types.ApiChange } = {}
-	local newExports: { types.ApiChange } = {}
-	local breakingCount = 0
-	local breakingTypeCount = 0
+local function appendBreakingSection(
+	blocks: { string },
+	report: types.ApiDiffReport,
+	breakingValues: { types.ApiChange },
+	removedValues: { types.ApiChange },
+	breakingTypes: { types.ApiChange },
+	removedTypes: { types.ApiChange },
+	repoUrl: string?
+)
+	local hasValueBreaks = #breakingValues > 0 or #removedValues > 0
+	local hasTypeBreaks = #breakingTypes > 0 or #removedTypes > 0
+	if not hasValueBreaks and not hasTypeBreaks then
+		return
+	end
 
-	for _, change in report.changes do
-		local isBreaking = change.severity == Severity.Breaking
-		local isTypeExport = change.exportKind == ExportKind.Type
-		if isBreaking then
-			if isTypeExport then
-				breakingTypeCount += 1
-			else
-				breakingCount += 1
-			end
+	local hasBothKinds = hasValueBreaks and hasTypeBreaks
+	table.insert(blocks, "### 💥 Breaking changes")
+
+	if hasValueBreaks then
+		if hasBothKinds then
+			table.insert(blocks, "#### Values")
 		end
-
-		-- Only a change to a whole export has a declaration.
-		if change.declaration and change.changeKind == ChangeKind.Removed then
-			if isTypeExport then
-				table.insert(removedTypes, change)
-			else
-				table.insert(removedExports, change)
-			end
-		elseif change.declaration and change.changeKind == ChangeKind.Added then
-			table.insert(newExports, change)
-		elseif isBreaking then
-			if isTypeExport then
-				table.insert(breakingTypes, change)
-			else
-				table.insert(breaking, change)
-			end
-		else
-			table.insert(compatible, change)
+		if #breakingValues > 0 then
+			table.insert(blocks, formatChangeTable(report, breakingValues, repoUrl))
+		end
+		if #removedValues > 0 then
+			table.insert(blocks, `**{pluralize(#removedValues, "removed export")}**`)
+			table.insert(blocks, formatDeclarations(removedValues))
 		end
 	end
 
-	local hasBreaking = breakingCount > 0
-	local hasBreakingTypes = breakingTypeCount > 0
-	local hasAnyBreaking = hasBreaking or hasBreakingTypes
-	local compatibleCount = #report.changes - breakingCount - breakingTypeCount
-	local hasUnchecked = #report.noLongerResolved > 0 or #report.warnings > 0
-	local verdict = formatVerdict(breakingCount, breakingTypeCount, compatibleCount, hasUnchecked)
-	local blocks = {
-		"## 🧬 Public API",
-		`Comparing {formatRef(report.currentRef)} with {formatRef(report.baselineRef)}: {verdict}.`,
-	}
-
-	if hasBreaking then
-		table.insert(blocks, "### 💥 Breaking changes")
-		if #breaking > 0 then
-			table.insert(blocks, formatChangeTable(report, breaking, repoUrl))
+	if hasTypeBreaks then
+		if hasBothKinds then
+			table.insert(blocks, "#### Types")
 		end
-		if #removedExports > 0 then
-			table.insert(blocks, `**{pluralize(#removedExports, "removed export")}**`)
-			table.insert(blocks, formatDeclarations(removedExports))
-		end
-	end
-
-	if hasBreakingTypes then
-		table.insert(blocks, "### ⚠️ Breaking type changes")
 		if #breakingTypes > 0 then
 			table.insert(blocks, formatChangeTable(report, breakingTypes, repoUrl))
 		end
@@ -385,35 +441,83 @@ local function formatMarkdownReport(report: types.ApiDiffReport, options: Option
 			table.insert(blocks, formatDeclarations(removedTypes))
 		end
 	end
+end
 
-	if #newExports > 0 then
-		table.insert(blocks, "### ✨ New exports")
-		table.insert(blocks, formatNewExports(newExports))
+-- Turns a report into the Markdown that CI posts on a pull request.
+local function formatMarkdownReport(report: types.ApiDiffReport, options: Options?): string
+	local repoUrl = normalizeRepoUrl(if options then options.repoUrl else nil)
+	local breakingValues: { types.ApiChange } = {}
+	local removedValues: { types.ApiChange } = {}
+	local breakingTypes: { types.ApiChange } = {}
+	local removedTypes: { types.ApiChange } = {}
+	local compatible: { types.ApiChange } = {}
+	local newExports: { types.ApiChange } = {}
+	local breakingCount = 0
+
+	for _, change in report.changes do
+		local isBreaking = change.severity == Severity.Breaking
+		local isTypeExport = change.exportKind == ExportKind.Type
+		if isBreaking then
+			breakingCount += 1
+		end
+
+		-- Only a change to a whole export has a declaration.
+		if change.declaration and change.changeKind == ChangeKind.Removed then
+			if isTypeExport then
+				table.insert(removedTypes, change)
+			else
+				table.insert(removedValues, change)
+			end
+		elseif change.declaration and change.changeKind == ChangeKind.Added then
+			table.insert(newExports, change)
+		elseif isBreaking then
+			if isTypeExport then
+				table.insert(breakingTypes, change)
+			else
+				table.insert(breakingValues, change)
+			end
+		else
+			table.insert(compatible, change)
+		end
 	end
-	-- Breaking changes are what a reviewer has to look at first. When there are any,
-	-- compatible changes to existing exports start out closed.
+
+	local newExportGroups = groupNewExports(newExports)
+	local uncheckedCount, hasUnnamedUnchecked = countUncheckedExports(report)
+	local verdict = formatVerdict(breakingCount, #newExportGroups, #compatible, uncheckedCount, hasUnnamedUnchecked)
+	local blocks = {
+		"## 🧬 Public API",
+		`Comparing {formatRef(report.currentRef)} with {formatRef(report.baselineRef)}: {verdict}.`,
+	}
+
+	appendBreakingSection(blocks, report, breakingValues, removedValues, breakingTypes, removedTypes, repoUrl)
+
+	if #newExportGroups > 0 then
+		table.insert(blocks, "### ✨ New exports")
+		table.insert(blocks, formatNewExports(newExportGroups))
+	end
 	if #compatible > 0 then
-		table.insert(
-			blocks,
-			formatDetails(
-				`🌱 <b>{pluralize(#compatible, "compatible change")} to existing exports</b>`,
-				formatChangeTable(report, compatible, repoUrl),
-				not hasAnyBreaking
-			)
-		)
+		table.insert(blocks, "### 🌱 Compatible changes")
+		table.insert(blocks, formatChangeTable(report, compatible, repoUrl))
 	end
 	if #report.noLongerResolved > 0 then
-		local names: { string } = {}
-		for _, export in report.noLongerResolved do
-			table.insert(names, `\`{export.name}\``)
-		end
 		table.insert(blocks, "### 🔍 Unchecked exports")
-		table.insert(
-			blocks,
-			`{table.concat(names, ", ")} resolved in {formatRef(report.baselineRef)} but couldn't be resolved in {formatRef(
-				report.currentRef
-			)}, so changes couldn't be checked.`
-		)
+		if warningsMatchRegressedOnly(report) then
+			table.insert(
+				blocks,
+				`Resolved in {formatRef(report.baselineRef)} but not in {formatRef(report.currentRef)}, so changes couldn't be checked.`
+			)
+		else
+			local names: { string } = {}
+			for _, export in report.noLongerResolved do
+				table.insert(names, `\`{export.name}\``)
+			end
+			table.insert(
+				blocks,
+				`{table.concat(names, ", ")} resolved in {formatRef(report.baselineRef)} but not in {formatRef(
+					report.currentRef
+				)}, so changes couldn't be checked.`
+			)
+		end
 		if #report.warnings > 0 then
 			table.insert(blocks, formatWarningTable(report.warnings))
 		end
@@ -438,6 +542,7 @@ local function formatMarkdownReport(report: types.ApiDiffReport, options: Option
 	if runUrl then
 		table.insert(footer, `Checked in [this CI run]({runUrl}). Each push replaces this comment.`)
 	end
+	table.insert(blocks, "---")
 	table.insert(blocks, `<sub>{table.concat(footer, " ")}</sub>`)
 
 	return table.concat(blocks, "\n\n") .. "\n"

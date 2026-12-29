@@ -212,4 +212,49 @@ return helper
 			assert.eq(entry.doc.description, "Helper exported through a frozen table.")
 		end
 	end)
+
+	suite:case("keeps the exported type's own line for same-module and parameterized aliases", function()
+		local files: { [string]: string } = {
+			["src/init.luau"] = [[
+local ControlTypes = require("@self/ControlTypes")
+
+export type BooleanControl = ControlTypes.BooleanControl
+export type ColourControl = ControlTypes.ColourControl
+
+return {}
+]],
+			["src/ControlTypes.luau"] = [[
+type BaseControl<T> = {
+	default: T?,
+}
+
+export type BooleanControl = BaseControl<boolean>
+--- Color picker control.
+export type ColorControl = BaseControl<Color3>
+export type ColourControl = ColorControl
+
+return {}
+]],
+		}
+
+		local docs = extractFromFixtures(files)
+
+		assert.that(docs.types.BooleanControl ~= nil)
+		assert.that(docs.types.BooleanControl.location ~= nil)
+		if docs.types.BooleanControl.location then
+			assert.eq(docs.types.BooleanControl.location.file, "src/ControlTypes.luau")
+			assert.eq(docs.types.BooleanControl.location.line, 5)
+		end
+
+		assert.that(docs.types.ColourControl ~= nil)
+		assert.that(docs.types.ColourControl.location ~= nil)
+		if docs.types.ColourControl.location then
+			assert.eq(docs.types.ColourControl.location.file, "src/ControlTypes.luau")
+			assert.eq(docs.types.ColourControl.location.line, 8)
+		end
+		assert.that(docs.types.ColourControl.doc ~= nil)
+		if docs.types.ColourControl.doc then
+			assert.eq(docs.types.ColourControl.doc.description, "Color picker control.")
+		end
+	end)
 end)
