@@ -11,10 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # macOS arm64 builds are temporarily omitted during GitHub's hosted
+        # macOS arm64 runner capacity outage (flipbook-labs/luau-api#5).
         include:
-          - os: macos
-            runner: macos-latest
-            zip_name: luau-api-macos-arm64.zip
           - os: linux
             runner: ubuntu-latest
             zip_name: luau-api-linux-x86_64.zip
