@@ -52,14 +52,19 @@ local newExport: types.ApiChange = {
 }
 
 test.suite("formatMarkdownReport and serializeJson", function(suite)
-	suite:case("renders commit SHAs raw without backticks while keeping tags backticked", function()
-		local markdown = formatMarkdownReport(makeReport({ loadChange }))
+	suite:case("shortens commit SHAs to 7 chars and links them when repoUrl is provided", function()
+		local withoutUrl = formatMarkdownReport(makeReport({ loadChange }))
+		assert.strContains(withoutUrl, "Comparing ae7ffbd with `v1.17.0`: 1 breaking change.")
+		assert.eq(withoutUrl:find("ae7ffbd47e", 1, true), nil)
+		assert.eq(withoutUrl:find("`ae7ffbd`", 1, true), nil)
 
+		local withUrl = formatMarkdownReport(makeReport({ loadChange }), {
+			repoUrl = "https://github.com/flipbook-labs/storyteller",
+		})
 		assert.strContains(
-			markdown,
-			"Comparing ae7ffbd47e2e29eb61b82e439eda2058ff19591d with `v1.17.0`: 1 breaking change."
+			withUrl,
+			"Comparing [`ae7ffbd`](https://github.com/flipbook-labs/storyteller/commit/ae7ffbd47e2e29eb61b82e439eda2058ff19591d) with `v1.17.0`: 1 breaking change."
 		)
-		assert.eq(markdown:find("`ae7ffbd47e2e29eb61b82e439eda2058ff19591d`", 1, true), nil)
 	end)
 
 	suite:case("formats each top-level export in one row with human-readable parameter and return labels", function()
@@ -236,10 +241,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.eq(markdown:find("<summary>🔍", 1, true), nil)
 		assert.strContains(markdown, "1 breaking change, 1 unchecked export.")
 		assert.strContains(markdown, "### 🔍 Unchecked exports")
-		assert.strContains(
-			markdown,
-			"Resolved in `v1.17.0` but not in ae7ffbd47e2e29eb61b82e439eda2058ff19591d, so changes couldn't be checked."
-		)
+		assert.strContains(markdown, "Resolved in `v1.17.0` but not in ae7ffbd, so changes couldn't be checked.")
 		assert.strContains(markdown, "| `render` | `luau-lsp --annotate` failed to print its type |")
 
 		local breakingAt = markdown:find("### 💥 Breaking changes", 1, true)

@@ -33,11 +33,16 @@ local function isCommitSha(ref: string): boolean
 	return #ref >= 7 and #ref <= 40 and ref:match("^[0-9a-fA-F]+$") ~= nil
 end
 
--- GitHub turns bare commit SHAs into short clickable links, whereas backticking
--- them prints all 40 characters verbatim.
-local function formatRef(ref: string): string
+-- Shortens commit SHAs to 7 characters and links them explicitly when a
+-- repository URL is known, since GitHub only auto-links bare SHAs that exist in
+-- the current repository and never auto-links them in job summaries.
+local function formatRef(ref: string, repoUrl: string?): string
 	if isCommitSha(ref) then
-		return ref
+		local shortSha = ref:sub(1, 7)
+		if repoUrl then
+			return `[\`{shortSha}\`]({repoUrl}/commit/{ref})`
+		end
+		return shortSha
 	end
 	return `\`{ref}\``
 end
@@ -486,7 +491,7 @@ local function formatMarkdownReport(report: types.ApiDiffReport, options: Option
 	local verdict = formatVerdict(breakingCount, #newExportGroups, #compatible, uncheckedCount, hasUnnamedUnchecked)
 	local blocks = {
 		"## 🧬 Public API",
-		`Comparing {formatRef(report.currentRef)} with {formatRef(report.baselineRef)}: {verdict}.`,
+		`Comparing {formatRef(report.currentRef, repoUrl)} with {formatRef(report.baselineRef, repoUrl)}: {verdict}.`,
 	}
 
 	appendBreakingSection(blocks, report, breakingValues, removedValues, breakingTypes, removedTypes, repoUrl)
@@ -504,7 +509,7 @@ local function formatMarkdownReport(report: types.ApiDiffReport, options: Option
 		if warningsMatchRegressedOnly(report) then
 			table.insert(
 				blocks,
-				`Resolved in {formatRef(report.baselineRef)} but not in {formatRef(report.currentRef)}, so changes couldn't be checked.`
+				`Resolved in {formatRef(report.baselineRef, repoUrl)} but not in {formatRef(report.currentRef, repoUrl)}, so changes couldn't be checked.`
 			)
 		else
 			local names: { string } = {}
@@ -513,8 +518,9 @@ local function formatMarkdownReport(report: types.ApiDiffReport, options: Option
 			end
 			table.insert(
 				blocks,
-				`{table.concat(names, ", ")} resolved in {formatRef(report.baselineRef)} but not in {formatRef(
-					report.currentRef
+				`{table.concat(names, ", ")} resolved in {formatRef(report.baselineRef, repoUrl)} but not in {formatRef(
+					report.currentRef,
+					repoUrl
 				)}, so changes couldn't be checked.`
 			)
 		end
