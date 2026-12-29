@@ -19,13 +19,25 @@ env:
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 jobs:
+  lock:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - uses: flipbook-labs/changewrite/publish-lock@v0.17.1
+        with:
+          locked: true
+          url: ${{ env.RUN_URL }}
+
+  build:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'debug:release-pr')
+    uses: ./.github/workflows/build.yml
+
   release:
-    # repo-template itself never releases, so this job skips there. In a
-    # repository created from the template, the name never matches, and the job
-    # runs as usual.
-    if: >-
-      github.repository != 'flipbook-labs/repo-template' &&
-      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'debug:release-pr'))
+    needs: build
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'debug:release-pr')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -38,15 +50,6 @@ jobs:
       group: release-pr-${{ github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
-      # The publish PR can't merge while this run refreshes it. Locking in the
-      # same job as the unlock guarantees the unlock runs after it.
-      - name: Lock the Publish PR
-        if: github.event_name != 'pull_request'
-        uses: flipbook-labs/changewrite/publish-lock@v0.17.1
-        with:
-          locked: true
-          url: ${{ env.RUN_URL }}
-
       # A publish PR opened with the default GITHUB_TOKEN doesn't trigger CI,
       # so Changewrite opens it as the Flipbook Backend App instead.
       - name: Generate App Token
@@ -62,11 +65,21 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'main' }}
 
+      - name: Download Release Assets
+        if: github.event_name != 'pull_request'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: luau-api-*
+          path: assets
+          merge-multiple: true
+
       # The unlock compares this commit against `main` to catch a push that
       # landed after the publish PR was refreshed.
       - name: Record the Refreshed Base Commit
         id: base
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: flipbook-labs/changewrite@v0.17.1
         with:
@@ -74,9 +87,11 @@ jobs:
           pr-token: ${{ steps.app-token.outputs.token }}
           debug: ${{ github.event_name == 'pull_request' }}
           force-version: ${{ inputs.force-version || '' }}
+          post-draft-hook: |
+            "$CHANGEWRITE_BIN" attach --tag "$CHANGEWRITE_TAG" --files assets/*.zip
 
       - name: Unlock the Publish PR
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push'
         uses: flipbook-labs/changewrite/publish-lock@v0.17.1
         with:
           locked: false

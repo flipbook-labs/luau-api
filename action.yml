@@ -40,7 +40,7 @@ inputs:
     required: false
     default: ""
   github-token:
-    description: Token used to post pull request comments. Defaults to the built-in GITHUB_TOKEN.
+    description: Token used to download release binaries and post pull request comments. Defaults to the built-in GITHUB_TOKEN.
     required: false
     default: ${{ github.token }}
 
@@ -64,6 +64,12 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Download LuauApi Binary
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/install-luau-api.sh"
+
     - name: Diff Public API
       id: diff
       shell: bash
@@ -87,10 +93,6 @@ runs:
       run: |
         set -euo pipefail
 
-        if ! command -v lute >/dev/null 2>&1; then
-          echo "::error::lute is not on PATH. Install your project's toolchain before running flipbook-labs/luau-api."
-          exit 1
-        fi
         if ! command -v luau-lsp >/dev/null 2>&1; then
           echo "::error::luau-lsp is not on PATH. Install your project's toolchain before running flipbook-labs/luau-api."
           exit 1
@@ -101,7 +103,6 @@ runs:
         json_path="${INPUT_JSON_OUT:-$tmp_dir/report.json}"
 
         args=(
-          "$GITHUB_ACTION_PATH/cli.luau"
           "diff"
           "--entry" "$INPUT_ENTRY"
           "--changes-dir" "$INPUT_CHANGES_DIR"
@@ -131,7 +132,7 @@ runs:
         fi
 
         set +e
-        lute run "${args[@]}"
+        "$LUAU_API_BIN" "${args[@]}"
         status=$?
         set -e
 

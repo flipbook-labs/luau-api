@@ -1,0 +1,71 @@
+local cli = require("@lpm/batteries@v1.0.1-nightly.20261219/cli")
+local io = require("@std/io")
+local path = require("@std/path")
+local process = require("@std/process")
+
+local extractApiSurface = require("@root/extract/extractApiSurface")
+local serializeJson = require("@root/format/serializeJson")
+local types = require("@root/cli/types")
+local writeFileWithParents = require("@root/cli/writeFileWithParents")
+
+local DEFAULT_ENTRY = "src/init.luau"
+
+local title = "extract"
+local summary = "Extract a package's public API surface, types, and doc comments to JSON."
+
+local parser = cli.parser()
+parser:add("entry", "option", {
+	help = "Entry module path relative to the repository root",
+	default = DEFAULT_ENTRY,
+})
+parser:add("out", "option", {
+	help = "Write the extracted API JSON to this file instead of stdout",
+})
+parser:add("ref", "option", {
+	help = "Ref label stored in the extracted API JSON",
+	default = "working tree",
+})
+parser:add("project", "option", {
+	help = "Rojo project file relative to the repository root",
+})
+parser:add("defs", "option", {
+	help = "Path to a Luau global definitions file for luau-lsp",
+})
+parser:add("cwd", "option", {
+	help = "Repository root directory",
+})
+parser:add("help", "flag", {
+	aliases = { "h" },
+	help = "Show this help message",
+})
+
+local function run()
+	local cwdOption = parser:get("cwd")
+	local repoRoot = if cwdOption then path.format(path.resolve(cwdOption)) else path.format(process.cwd())
+	local entryPath = parser:get("entry") or DEFAULT_ENTRY
+	local refLabel = parser:get("ref") or "working tree"
+
+	io.ewrite(`[luau-api] extracting public API from {entryPath}\n`)
+	local surface = extractApiSurface(repoRoot, entryPath, refLabel, {
+		projectFile = parser:get("project"),
+		defsPath = parser:get("defs"),
+	})
+	local jsonOutput = `{serializeJson(surface, true)}\n`
+
+	local outPath = parser:get("out")
+	if outPath then
+		writeFileWithParents(outPath, jsonOutput)
+		io.ewrite(`[luau-api] wrote API JSON to {outPath}\n`)
+	else
+		io.write(jsonOutput)
+	end
+end
+
+local command: types.Command = {
+	run = run,
+	title = title,
+	summary = summary,
+	parser = parser,
+}
+
+return command

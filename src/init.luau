@@ -1,16 +1,16 @@
-local checkChangewriteGate = require("@self/checkChangewriteGate")
-local diffApiSurfaces = require("@self/diffApiSurfaces")
-local enums = require("@self/enums")
-local extractApiSurface = require("@self/extractApiSurface")
-local extractDocsFromSource = require("@self/extractDocsFromSource")
-local extractRefApiSurface = require("@self/extractRefApiSurface")
-local extractTypesFromSource = require("@self/extractTypesFromSource")
-local formatMarkdownReport = require("@self/formatMarkdownReport")
-local parseDocComment = require("@self/parseDocComment")
-local postPullRequestComment = require("@self/postPullRequestComment")
-local runCli = require("@self/cli")
-local serializeJson = require("@self/serializeJson")
-local types = require("@self/types")
+local checkChangewriteGate = require("@root/ci/checkChangewriteGate")
+local cli = require("@root/cli")
+local diffApiSurfaces = require("@root/diff/diffApiSurfaces")
+local enums = require("@root/enums")
+local extractApiSurface = require("@root/extract/extractApiSurface")
+local extractDocsFromSource = require("@root/extract/extractDocsFromSource")
+local extractRefApiSurface = require("@root/extract/extractRefApiSurface")
+local extractTypesFromSource = require("@root/extract/extractTypesFromSource")
+local formatMarkdownReport = require("@root/format/formatMarkdownReport")
+local parseDocComment = require("@root/extract/parseDocComment")
+local postPullRequestComment = require("@root/ci/postPullRequestComment")
+local serializeJson = require("@root/format/serializeJson")
+local types = require("@root/types")
 
 export type Severity = types.Severity
 export type BumpKind = types.BumpKind
@@ -56,7 +56,7 @@ local LuauApi = {
 	checkChangewriteGate = checkChangewriteGate,
 	postPullRequestComment = postPullRequestComment,
 	serializeJson = serializeJson,
-	runCli = runCli,
+	cli = cli,
 }
 
 return table.freeze(LuauApi)

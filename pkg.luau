@@ -6,11 +6,19 @@ return {
 			"/init.luau",
 			"/cli.luau",
 			"/src/**",
+			"/src/.config.luau",
 			"!**/*.spec.luau",
 			"/README.md",
 			"/LICENSE",
 		},
-		dependencies = {},
+		dependencies = {
+			batteries = {
+				rev = "v1.0.1-nightly.20261219",
+				sourceKind = "github",
+				source = "https://github.com/luau-lang/lute",
+				target = "batteries",
+			},
+		},
 		dev_dependencies = {
 			["agent-skills"] = {
 				rev = "v0.10.1",

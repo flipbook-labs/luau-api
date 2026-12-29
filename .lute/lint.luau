@@ -6,6 +6,7 @@ local run = require("./lib/run")
 local PATHS = {
 	"init.luau",
 	"cli.luau",
+	"project.luau",
 	"src",
 	".lute",
 }

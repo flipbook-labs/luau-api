@@ -2,7 +2,7 @@
 
 LuauApi extracts a Luau package's public API surface, doc comments, and source locations, and diffs two versions to surface breaking and compatible changes. It works on Roblox packages built with Wally and Rojo as well as pure Lute packages.
 
-You can run LuauApi as a GitHub Action on pull requests, invoke its Lute CLI locally, or import it as a Luau library from `pkg.luau`.
+It runs as a GitHub Action on pull requests, as a compiled CLI for local runs and docs generation, and as a Luau library from `pkg.luau`.
 
 ## Install
 
@@ -12,7 +12,13 @@ As a GitHub Action:
 - uses: flipbook-labs/luau-api@v0.1.0
 ```
 
-With Lute, add this to `pkg.luau` and run `lute pkg install --vendor`:
+With Rokit, for the CLI:
+
+```sh
+rokit add flipbook-labs/luau-api
+```
+
+With Lute, for the Luau library, add this to `pkg.luau` and run `lute pkg install --vendor`:
 
 ```luau
 ["luau-api"] = {
@@ -39,7 +45,7 @@ api-diff:
       with:
         fetch-depth: 0
 
-    - uses: CompeyDev/setup-rokit@b6ae4cc687c3e594f679977282191d4719daaf17 # v0.2.2
+    - uses: CompeyDev/setup-rokit@v0.2.2
       with:
         version: v1.2.0
 
@@ -51,11 +57,11 @@ api-diff:
         gate: "true"
 ```
 
-Run the Lute CLI directly from your vendored `.lpm/` directory to extract API JSON for docs or diff against a release tag locally:
+Run the CLI locally to extract API JSON for docs or diff against a release tag:
 
 ```sh
-lute run .lpm/luau-api@v0.1.0/cli.luau extract --entry src/init.luau --out docs/src/data/api.json
-lute run .lpm/luau-api@v0.1.0/cli.luau diff --base v1.0.0 --entry src/init.luau --gate
+luau-api extract --entry src/init.luau --out docs/src/data/api.json
+luau-api diff --base v1.0.0 --entry src/init.luau --gate
 ```
 
 Import the library in Luau when you want programmatic access to the extracted IR or diff report:
@@ -72,7 +78,7 @@ local json = LuauApi.serializeJson(surface, true)
 - `extract`: Extracts every exported value, `export type`, doc comment, category, and source location from `--entry` and writes JSON to `--out` or standard output.
 - `diff`: Compares the working tree against `--base` or the latest git release tag, prints a Markdown report, and optionally writes `--markdown-out`, `--json-out`, and `--ir-out`. Pass `--gate` to fail when breaking or unresolved value export changes lack a Changewrite entry with `bump = "major"` or `flags = { "Breaking" }`.
 
-Run `lute run cli.luau <command> --help` for every flag and option.
+Run `luau-api help` or `luau-api <command> --help` for every flag and option.
 
 ## Action inputs
 
@@ -87,7 +93,7 @@ Run `lute run cli.luau <command> --help` for every flag and option.
 | `write-summary` | No | Write the Markdown report to the GitHub job summary. | `"true"` |
 | `json-out` | No | Path to write the JSON diff report. | `""` |
 | `ir-out` | No | Path to write the working tree's extracted API JSON. | `""` |
-| `github-token` | No | Token used to post pull request comments. | `${{ github.token }}` |
+| `github-token` | No | Token used to download release binaries and post pull request comments. | `${{ github.token }}` |
 
 ## Action outputs
 

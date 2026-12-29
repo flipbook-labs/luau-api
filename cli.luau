@@ -1,4 +1,3 @@
-local runCli = require("./src/cli")
+local cli = require("@root/cli")
 
--- Lute passes the script path as the first vararg; forward only the CLI args.
-runCli({ select(2, ...) })
+cli.run({ ... })
