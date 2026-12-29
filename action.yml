@@ -101,13 +101,9 @@ runs:
         INPUT_PLATFORM: ${{ inputs.platform }}
         INPUT_GATE: ${{ inputs.gate }}
         INPUT_CHANGES_DIR: ${{ inputs.changes-dir }}
-        INPUT_COMMENT: ${{ inputs.comment }}
         INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
         INPUT_JSON_OUT: ${{ inputs.json-out }}
-        EVENT_NAME: ${{ github.event_name }}
         REPO: ${{ github.repository }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
@@ -174,29 +170,38 @@ runs:
         if [[ "$INPUT_GATE" == "true" ]]; then
           diff_args+=("--gate")
         fi
-        if [[ "$INPUT_COMMENT" == "true" && "$EVENT_NAME" == "pull_request" && -n "$PR_NUMBER" ]]; then
-          diff_args+=("--repo" "$REPO" "--pr" "$PR_NUMBER")
-          if [[ -n "$HEAD_REPO" ]]; then
-            diff_args+=("--head-repo" "$HEAD_REPO")
-          fi
-        fi
 
         set +e
         "$LUAU_API_BIN" "${diff_args[@]}"
         status=$?
         set -e
 
-        if [[ "$INPUT_WRITE_SUMMARY" == "true" && -f "$markdown_path" ]]; then
-          cat "$markdown_path" >> "$GITHUB_STEP_SUMMARY"
+        if [[ -f "$markdown_path" ]]; then
+          echo "markdown_path=$markdown_path" >> "$GITHUB_OUTPUT"
+          if [[ "$INPUT_WRITE_SUMMARY" == "true" ]]; then
+            cat "$markdown_path" >> "$GITHUB_STEP_SUMMARY"
+          fi
         fi
 
-        echo "markdown_path=$markdown_path" >> "$GITHUB_OUTPUT"
-        echo "json_path=$json_path" >> "$GITHUB_OUTPUT"
-
         if [[ -f "$json_path" ]]; then
+          echo "json_path=$json_path" >> "$GITHUB_OUTPUT"
           echo "has_breaking_changes=$(jq -r '.hasBreakingChanges' "$json_path")" >> "$GITHUB_OUTPUT"
           echo "has_breaking_type_changes=$(jq -r '.hasBreakingTypeChanges' "$json_path")" >> "$GITHUB_OUTPUT"
           echo "recommended_bump=$(jq -r '.recommendedBump' "$json_path")" >> "$GITHUB_OUTPUT"
         fi
 
         exit "$status"
+
+    - name: Comment Pull Request
+      if: >-
+        always() &&
+        inputs.comment == 'true' &&
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        steps.diff.outputs.markdown_path != ''
+      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
+      with:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        header: luau-api-diff
+        path: ${{ steps.diff.outputs.markdown_path }}
+        skip_unchanged: true

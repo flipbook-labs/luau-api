@@ -197,10 +197,6 @@ export type ExtractOptions = {
 	platform: string?,
 }
 
-export type PostCommentOptions = {
-	marker: string?,
-}
-
 export type TypeofResolver = (modulePath: string, expression: string) -> TypeExpr?
 
 export type SourceLookup = {

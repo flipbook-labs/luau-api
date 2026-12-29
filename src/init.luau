@@ -8,7 +8,6 @@ local extractTypesFromSource = require("@root/extract/extractTypesFromSource")
 local formatMarkdownReport = require("@root/format/formatMarkdownReport")
 local parseApiSurface = require("@root/format/parseApiSurface")
 local parseDocComment = require("@root/extract/parseDocComment")
-local postPullRequestComment = require("@root/ci/postPullRequestComment")
 local serializeJson = require("@root/format/serializeJson")
 local types = require("@root/types")
 
@@ -39,7 +38,6 @@ export type ExportRef = types.ExportRef
 export type ApiDiffReport = types.ApiDiffReport
 export type ChangewriteGateResult = types.ChangewriteGateResult
 export type ExtractOptions = types.ExtractOptions
-export type PostCommentOptions = types.PostCommentOptions
 export type MarkdownReportOptions = formatMarkdownReport.Options
 export type TypeofResolver = types.TypeofResolver
 export type SourceLookup = types.SourceLookup
@@ -54,7 +52,6 @@ local LuauApi = {
 	diffApiSurfaces = diffApiSurfaces,
 	formatMarkdownReport = formatMarkdownReport,
 	checkChangewriteGate = checkChangewriteGate,
-	postPullRequestComment = postPullRequestComment,
 	serializeJson = serializeJson,
 	cli = cli,
 }

@@ -9,7 +9,6 @@ local diffApiSurfaces = require("@root/diff/diffApiSurfaces")
 local formatMarkdownReport = require("@root/format/formatMarkdownReport")
 local logger = require("@root/cli/logger")
 local parseApiSurface = require("@root/format/parseApiSurface")
-local postPullRequestComment = require("@root/ci/postPullRequestComment")
 local serializeJson = require("@root/format/serializeJson")
 local types = require("@root/cli/types")
 local writeFileWithParents = require("@root/cli/writeFileWithParents")
@@ -43,15 +42,6 @@ parser:add("json-out", "option", {
 })
 parser:add("run-url", "option", {
 	help = "Link to the CI run that generated the report",
-})
-parser:add("repo", "option", {
-	help = "GitHub repository (owner/name) for --pr",
-})
-parser:add("pr", "option", {
-	help = "Post or update the Markdown report as a comment on this pull request",
-})
-parser:add("head-repo", "option", {
-	help = "Pull request head repository (owner/name); skips commenting on forks",
 })
 parser:add("help", "flag", {
 	aliases = { "h" },
@@ -93,23 +83,6 @@ local function run()
 	local jsonOut = parser:get("json-out")
 	if jsonOut then
 		writeFileWithParents(jsonOut, `{serializeJson(report, true)}\n`)
-	end
-
-	local pullRequest = parser:get("pr")
-	if pullRequest then
-		local repo = parser:get("repo")
-		if not repo then
-			error("--pr needs --repo to know which repository the pull request is in")
-		end
-		-- A pull request from a fork gets a read-only token in CI, so the comment
-		-- can't be posted. CI also writes the report to the job summary.
-		local headRepo = parser:get("head-repo")
-		if headRepo and headRepo ~= repo then
-			logger.info(`not posting the report, because the pull request comes from the fork {headRepo}`)
-		else
-			logger.info(`posting the report on {repo}#{pullRequest}`)
-			postPullRequestComment(repo, pullRequest, markdown)
-		end
 	end
 
 	if parser:has("gate") then
