@@ -13,7 +13,7 @@ jobs:
       matrix:
         include:
           - os: macos
-            runner: macos-latest
+            runner: macos-15
             zip_name: luau-api-macos-arm64.zip
           - os: linux
             runner: ubuntu-latest
