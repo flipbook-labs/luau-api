@@ -92,6 +92,21 @@ local function extractGenerics(stmt: syntaxTypes.CstStatTypeAlias): { types.Gene
 	return result
 end
 
+local function collectGenericNames(stmt: syntaxTypes.CstStatTypeAlias): { [string]: boolean }
+	local names: { [string]: boolean } = {}
+	if stmt.generics then
+		for _, generic in stmt.generics do
+			names[generic.name.text] = true
+		end
+	end
+	if stmt.genericPacks then
+		for _, pack in stmt.genericPacks do
+			names[pack.name.text] = true
+		end
+	end
+	return names
+end
+
 local function extractTypesFromSource(
 	entryPath: string,
 	lookup: types.SourceLookup
@@ -112,7 +127,12 @@ local function extractTypesFromSource(
 
 	-- `seen` holds the aliases being expanded, as `path::Name`, so a type that
 	-- refers to itself stops there.
-	local expandReferences: (expr: types.TypeExpr, modulePath: string, seen: { [string]: boolean }) -> types.TypeExpr
+	local expandReferences: (
+		expr: types.TypeExpr,
+		modulePath: string,
+		seen: { [string]: boolean },
+		boundGenerics: { [string]: boolean }?
+	) -> types.TypeExpr
 
 	--[[
 		Works out what an alias's generic parameters stand for when it's used with
@@ -127,13 +147,15 @@ local function extractTypesFromSource(
 		seen: { [string]: boolean }
 	): { [string]: types.TypeExpr }
 		local bindings: { [string]: types.TypeExpr } = {}
+		local targetGenerics = collectGenericNames(targetStmt)
 		for index, generic in extractGenerics(targetStmt) do
 			if generic.isPack then
 				continue
 			end
 			local bound = arguments[index]
 			if not bound and generic.default then
-				bound = substituteGenerics(expandReferences(generic.default, targetPath, seen), bindings)
+				bound =
+					substituteGenerics(expandReferences(generic.default, targetPath, seen, targetGenerics), bindings)
 			end
 			bindings[generic.name] = bound
 		end
@@ -154,7 +176,7 @@ local function extractTypesFromSource(
 			local rawExpr = parseTypeNode(targetStmt.type :: syntaxTypes.CstType).raw or ""
 			body = if lookup.resolveTypeof then lookup.resolveTypeof(targetPath, rawExpr) else nil
 		else
-			body = expandReferences(parseTypeNode(targetStmt.type), targetPath, seen)
+			body = expandReferences(parseTypeNode(targetStmt.type), targetPath, seen, collectGenericNames(targetStmt))
 		end
 		if not body then
 			return nil
@@ -172,11 +194,18 @@ local function extractTypesFromSource(
 		one of the module's requires is dropped either way, so `types.Entry` reads
 		as `Entry`.
 	]]
-	expandReferences = function(expr, modulePath, seen)
+	expandReferences = function(
+		expr: types.TypeExpr,
+		modulePath: string,
+		seen: { [string]: boolean },
+		boundGenerics: { [string]: boolean }?
+	): types.TypeExpr
 		local mod = getModule(modulePath)
 		if not mod then
 			return expr
 		end
+
+		local aliasGenerics = boundGenerics or {}
 
 		return mapTypeReferences(expr, function(node: types.TypeExpr, functionGenerics): types.TypeExpr?
 			if not node.name then
@@ -186,7 +215,7 @@ local function extractTypesFromSource(
 			local targetPath: string? = nil
 			local targetStmt: syntaxTypes.CstStatTypeAlias? = nil
 			if node.prefix == nil then
-				if functionGenerics[node.name] then
+				if functionGenerics[node.name] or aliasGenerics[node.name] then
 					return nil
 				end
 				targetPath = modulePath
@@ -205,7 +234,7 @@ local function extractTypesFromSource(
 			local arguments: { types.TypeExpr } = {}
 			if node.parameters then
 				for _, parameter in node.parameters do
-					table.insert(arguments, expandReferences(parameter, modulePath, seen))
+					table.insert(arguments, expandReferences(parameter, modulePath, seen, aliasGenerics))
 				end
 			end
 
@@ -241,6 +270,8 @@ local function extractTypesFromSource(
 			return parseTypeNode(stmt.type)
 		end
 
+		local stmtGenerics = collectGenericNames(stmt)
+
 		-- Follows this alias to the one it names, such as `types.Story<string>`,
 		-- and fills in that alias's generic parameters with the type arguments
 		-- given here.
@@ -248,7 +279,7 @@ local function extractTypesFromSource(
 			local body = resolveAliasBody(exportName, targetPath, targetStmt, visited)
 			local arguments: { types.TypeExpr } = {}
 			for _, argument in parseTypeNode(stmt.type).parameters or {} do
-				table.insert(arguments, expandReferences(argument, modulePath, {}))
+				table.insert(arguments, expandReferences(argument, modulePath, {}, stmtGenerics))
 			end
 			return substituteGenerics(body, bindGenerics(targetPath, targetStmt, arguments, {}))
 		end
@@ -287,7 +318,7 @@ local function extractTypesFromSource(
 			return parseTypeNode(stmt.type :: syntaxTypes.CstType)
 		end
 
-		return expandReferences(parseTypeNode(stmt.type), modulePath, table.clone(visited))
+		return expandReferences(parseTypeNode(stmt.type), modulePath, table.clone(visited), stmtGenerics)
 	end
 
 	local entryMod = getModule(entryPath)

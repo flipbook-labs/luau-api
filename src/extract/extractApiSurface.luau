@@ -9,6 +9,7 @@ local extractExportNamesFromSource = require("./extractExportNamesFromSource")
 local extractTypesFromSource = require("./extractTypesFromSource")
 local parseAnnotatedExports = require("./parseAnnotatedExports")
 local parseAnnotatedLocals = require("./parseAnnotatedLocals")
+local prepareShadowSource = require("./prepareShadowSource")
 local probeValueExports = require("./probeValueExports")
 local readProjectAliases = require("./readProjectAliases")
 local types = require("@root/types")
@@ -51,8 +52,7 @@ local function resolveSpecifier(specifier: string, fromFile: string, aliases: { 
 	return nil
 end
 
-local function writeTempLuaurc(tmpDir: string, repoDir: string, aliases: { [string]: string }): string
-	local luaurcPath = path.format(path.join(tmpDir, ".luaurc"))
+local function writeTempLuaurc(luaurcPath: string, repoDir: string, aliases: { [string]: string }): string
 	local aliasObject: { [string]: json.Value } = table.clone(aliases) :: { [string]: json.Value }
 	aliasObject[PROBE_REPO_ALIAS] = repoDir
 
@@ -117,25 +117,6 @@ local function runLuauLspAnnotate(
 	return result.stdout
 end
 
---[[
-	When a module defines a runtime schema and exports its type with
-	`export type X = typeof(X)`, luau-lsp prints the local `X` under that alias
-	name, which hides its fields. Copying the module with those `export type`
-	lines commented out makes luau-lsp print the full structural types instead.
-
-	The copy lives in a temporary folder, so alias requires inside it resolve
-	back into the checkout through the temporary `.luaurc`.
-]]
-local function stripTypeofExportAliases(source: string): string
-	local lines = source:split("\n")
-	for index, line in lines do
-		if line:match("^%s*export%s+type%s+[%a_][%w_]*%s*=%s*typeof%s*%(") then
-			lines[index] = `-- {line}`
-		end
-	end
-	return table.concat(lines, "\n")
-end
-
 local function formatPropertyAccess(name: string): string
 	if name:match("^[%a_][%w_]*$") then
 		return `.{name}`
@@ -175,10 +156,21 @@ local function extractApiSurface(
 	local tmpDir = createTempDir("luau-api-extract")
 
 	local ok, surfaceOrErr = pcall(function(): types.ApiSurface
-		local aliases = readProjectAliases(resolvedRepoDir, entryRelPath)
-		local luaurcPath = writeTempLuaurc(tmpDir, resolvedRepoDir, aliases)
+		local aliasCache: { [string]: { [string]: string } } = {}
+		local function getAliasesForFile(filePath: string): { [string]: string }
+			local dir = path.format(path.dirname(filePath))
+			local cached = aliasCache[dir]
+			if not cached then
+				cached = readProjectAliases(resolvedRepoDir, dir)
+				aliasCache[dir] = cached
+			end
+			return cached
+		end
 
 		local entryFullPath = path.format(path.join(resolvedRepoDir, entryRelPath))
+		local entryAliases = getAliasesForFile(entryFullPath)
+		local luaurcPath = writeTempLuaurc(path.format(path.join(tmpDir, ".luaurc")), resolvedRepoDir, entryAliases)
+
 		local probePath = path.format(path.join(tmpDir, "probe.luau"))
 		local requireSpecifier = buildEntryRequireSpecifier(entryRelPath)
 		fs.writeStringToFile(probePath, `local API = require("{requireSpecifier}")\nreturn API\n`)
@@ -249,12 +241,20 @@ local function extractApiSurface(
 				local source = fs.readFileToString(modulePath)
 				shadowCounter += 1
 				local shadowPath = path.format(path.join(tmpDir, `typeof_shadow_{shadowCounter}.luau`))
-				fs.writeStringToFile(shadowPath, stripTypeofExportAliases(source))
+				local shadowLuaurcPath = writeTempLuaurc(
+					path.format(path.join(tmpDir, `typeof_shadow_{shadowCounter}.luaurc`)),
+					resolvedRepoDir,
+					getAliasesForFile(modulePath)
+				)
+				fs.writeStringToFile(
+					shadowPath,
+					prepareShadowSource(source, modulePath, resolvedRepoDir, PROBE_REPO_ALIAS)
+				)
 
 				local annotatedShadow = runLuauLspAnnotate(
 					resolvedRepoDir,
 					shadowPath,
-					luaurcPath,
+					shadowLuaurcPath,
 					defsPath,
 					sourcemapPath,
 					settingsPath,
@@ -274,7 +274,7 @@ local function extractApiSurface(
 				return fs.readFileToString(filePath)
 			end,
 			resolveModule = function(specifier: string, fromPath: string): string?
-				return resolveSpecifier(specifier, fromPath, aliases)
+				return resolveSpecifier(specifier, fromPath, getAliasesForFile(fromPath))
 			end,
 			resolveTypeof = resolveTypeof,
 		}

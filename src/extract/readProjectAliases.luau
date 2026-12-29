@@ -116,24 +116,52 @@ local function readAliasesFromDir(dir: string, aliases: { [string]: string })
 	end
 end
 
-local function readProjectAliases(repoDir: string, entryRelPath: string?): { [string]: string }
-	local aliases: { [string]: string } = {}
-	local dirsToCheck: { string } = { repoDir }
+local function collectAncestorDirs(rootDir: string, startDir: string): { string }
+	local normalizedRoot = path.format(path.normalize(rootDir))
+	local current = path.format(path.normalize(startDir))
+	local chain: { string } = {}
 
-	if entryRelPath then
-		local entryDir = path.format(path.dirname(path.join(repoDir, entryRelPath)))
-		if entryDir ~= repoDir and fs.exists(entryDir) then
-			table.insert(dirsToCheck, entryDir)
+	while true do
+		table.insert(chain, 1, current)
+		if current == normalizedRoot then
+			break
 		end
+		local parent = path.format(path.dirname(current))
+		if parent == current then
+			break
+		end
+		current = parent
+	end
+
+	if chain[1] ~= normalizedRoot then
+		table.insert(chain, 1, normalizedRoot)
+	end
+
+	return chain
+end
+
+local function readProjectAliases(repoDir: string, fromPath: string?): { [string]: string }
+	local aliases: { [string]: string } = {}
+	local targetDir = repoDir
+
+	if fromPath then
+		local resolvedTarget = if path.isAbsolute(fromPath)
+			then path.format(path.normalize(fromPath))
+			else path.format(path.normalize(path.join(repoDir, fromPath)))
+		targetDir = if fs.exists(resolvedTarget) and fs.type(resolvedTarget) == "dir"
+			then resolvedTarget
+			else path.format(path.dirname(resolvedTarget))
 	else
 		local srcDir = path.format(path.join(repoDir, "src"))
 		if fs.exists(srcDir) then
-			table.insert(dirsToCheck, srcDir)
+			targetDir = srcDir
 		end
 	end
 
-	for _, dir in dirsToCheck do
-		readAliasesFromDir(dir, aliases)
+	for _, dir in collectAncestorDirs(repoDir, targetDir) do
+		if fs.exists(dir) then
+			readAliasesFromDir(dir, aliases)
+		end
 	end
 
 	return aliases

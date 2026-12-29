@@ -762,4 +762,66 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 			assert.eq(report.changes[1].severity, Severity.NonBreaking)
 		end
 	)
+
+	suite:case(
+		"marks adding an incompatible or required fixed parameter ahead of a variadic tail as breaking",
+		function()
+			local base = makeSurface("v1.0.0", {
+				log = "(...string) -> ()",
+				tag = "(...string) -> ()",
+			}, {})
+			local head = makeSurface("HEAD", {
+				log = "(first: number?, ...string) -> ()",
+				tag = "(first: string, ...string) -> ()",
+			}, {})
+
+			local report = diffApiSurfaces(base, head)
+
+			assert.eq(report.hasBreakingChanges, true)
+			assert.eq(report.recommendedBump, BumpKind.Major)
+			assert.eq(#report.changes, 2)
+			assert.eq(report.changes[1].severity, Severity.Breaking)
+			assert.eq(report.changes[2].severity, Severity.Breaking)
+		end
+	)
+
+	suite:case("marks fixing a parameter from a variadic tail as non-breaking when optional and compatible", function()
+		local base = makeSurface("v1.0.0", {
+			log = "(...string) -> ()",
+		}, {})
+		local head = makeSurface("HEAD", {
+			log = "(first: string?, ...string) -> ()",
+		}, {})
+
+		local report = diffApiSurfaces(base, head)
+
+		assert.eq(report.hasBreakingChanges, false)
+		assert.eq(report.recommendedBump, BumpKind.Patch)
+		assert.eq(#report.changes, 1)
+		assert.eq(report.changes[1].severity, Severity.NonBreaking)
+	end)
+
+	suite:case("compares newly fixed return positions against an old variadic return tail", function()
+		local base = makeSurface("v1.0.0", {
+			values = "() -> ...number",
+			mixed = "() -> ...(string | number)",
+		}, {})
+		local head = makeSurface("HEAD", {
+			values = "() -> (string, ...number)",
+			mixed = "() -> (string, ...(string | number))",
+		}, {})
+
+		local report = diffApiSurfaces(base, head)
+
+		assert.eq(report.hasBreakingChanges, true)
+		assert.eq(report.recommendedBump, BumpKind.Major)
+
+		local byPath: { [string]: types.ApiChange } = {}
+		for _, change in report.changes do
+			byPath[change.path] = change
+		end
+
+		assert.eq(byPath["values()#1"].severity, Severity.Breaking)
+		assert.eq(byPath["mixed()#1"].severity, Severity.NonBreaking)
+	end)
 end)

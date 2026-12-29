@@ -426,19 +426,50 @@ local function diffReturnPacks(
 
 	for index = #beforeTypes + 1, #afterTypes do
 		local addedType = afterTypes[index]
-		local severity = if variance == Variance.Contravariant and not isOptionalExpr(addedType)
-			then Severity.Breaking
-			else Severity.Additive
-		pushChange(
-			changes,
-			exportKind,
-			ChangeKind.Added,
-			severity,
-			`{path}()#{index}`,
-			`Added return value #{index}`,
-			nil,
-			formatType(addedType)
-		)
+		local retPath = `{path}()#{index}`
+		if beforeTail then
+			if beforeTail.tag == TypePackTag.Variadic and beforeTail.type then
+				local countBefore = #changes
+				diffTypeExprs(beforeTail.type, addedType, variance, exportKind, retPath, changes)
+				if #changes == countBefore then
+					pushChange(
+						changes,
+						exportKind,
+						ChangeKind.Modified,
+						Severity.NonBreaking,
+						retPath,
+						`Fixed return value #{index} from {formatPackTail(beforeTail)}`,
+						formatType(beforeTail.type),
+						formatType(addedType)
+					)
+				end
+			else
+				pushChange(
+					changes,
+					exportKind,
+					ChangeKind.Modified,
+					Severity.Breaking,
+					retPath,
+					`Replaced {formatPackTail(beforeTail)} at return value #{index}`,
+					formatPackTail(beforeTail),
+					formatType(addedType)
+				)
+			end
+		else
+			local severity = if variance == Variance.Contravariant and not isOptionalExpr(addedType)
+				then Severity.Breaking
+				else Severity.Additive
+			pushChange(
+				changes,
+				exportKind,
+				ChangeKind.Added,
+				severity,
+				retPath,
+				`Added return value #{index}`,
+				nil,
+				formatType(addedType)
+			)
+		end
 	end
 
 	diffPackTails(beforeTail, afterTail, variance, exportKind, `{path}()...`, changes)
@@ -471,21 +502,51 @@ local function diffFunctions(
 	for index = #beforeParams + 1, #afterParams do
 		local added = afterParams[index]
 		local label = added.name or `arg{index}`
-		local isOptional = isOptionalExpr(added.type)
-		local severity = if isOptional then Severity.Additive else Severity.Breaking
-		local message = if isOptional
-			then `Added optional parameter "{label}"`
-			else `Added required parameter "{label}"`
-		pushChange(
-			changes,
-			exportKind,
-			ChangeKind.Added,
-			severity,
-			`{path}({label})`,
-			message,
-			nil,
-			formatType(added.type)
-		)
+		local paramPath = `{path}({label})`
+		if before.vararg then
+			if before.vararg.tag == TypePackTag.Variadic and before.vararg.type then
+				-- A variadic tail accepts zero or more values, so each position
+				-- previously covered by `...T` behaved like `T?`.
+				local previousType: types.TypeExpr = if isOptionalExpr(before.vararg.type)
+					then before.vararg.type
+					else {
+						tag = TypeTag.Optional,
+						inner = before.vararg.type,
+					}
+				local countBefore = #changes
+				diffTypeExprs(previousType, added.type, paramVariance, exportKind, paramPath, changes)
+				if #changes == countBefore then
+					pushChange(
+						changes,
+						exportKind,
+						ChangeKind.Modified,
+						Severity.NonBreaking,
+						paramPath,
+						`Fixed parameter "{label}" from {formatPackTail(before.vararg)}`,
+						formatType(previousType),
+						formatType(added.type)
+					)
+				end
+			else
+				pushChange(
+					changes,
+					exportKind,
+					ChangeKind.Modified,
+					Severity.Breaking,
+					paramPath,
+					`Replaced {formatPackTail(before.vararg)} at parameter "{label}"`,
+					formatPackTail(before.vararg),
+					formatType(added.type)
+				)
+			end
+		else
+			local isOptional = isOptionalExpr(added.type)
+			local severity = if isOptional then Severity.Additive else Severity.Breaking
+			local message = if isOptional
+				then `Added optional parameter "{label}"`
+				else `Added required parameter "{label}"`
+			pushChange(changes, exportKind, ChangeKind.Added, severity, paramPath, message, nil, formatType(added.type))
+		end
 	end
 
 	for index = #afterParams + 1, #beforeParams do

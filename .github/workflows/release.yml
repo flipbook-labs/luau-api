@@ -36,8 +36,12 @@ jobs:
     uses: ./.github/workflows/build.yml
 
   release:
-    needs: build
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'debug:release-pr')
+    needs: [lock, build]
+    if: >-
+      always() &&
+      needs.build.result == 'success' &&
+      (needs.lock.result == 'success' || needs.lock.result == 'skipped') &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'debug:release-pr'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -63,7 +67,7 @@ jobs:
         with:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'main' }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Download Release Assets
         if: github.event_name != 'pull_request'

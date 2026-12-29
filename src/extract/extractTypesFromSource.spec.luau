@@ -282,4 +282,24 @@ return {}
 
 		assert.eq(#report.changes, 0)
 	end)
+
+	suite:case("preserves an exported type alias's own generic parameter when a local alias shares its name", function()
+		local files: { [string]: string } = {
+			["src/init.luau"] = [[
+type T = string
+export type Box<T> = { value: T }
+
+return {}
+]],
+		}
+
+		local extracted = extractTypesFromSource("src/init.luau", {
+			readFile = function(filePath: string): string?
+				return files[filePath]
+			end,
+			resolveModule = resolveFixtureModule,
+		})
+
+		assert.eq(extracted.Box.signature, "{ value: T }")
+	end)
 end)

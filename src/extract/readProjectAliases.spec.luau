@@ -82,4 +82,34 @@ return {
 			assert.eq(aliases.lpm, nil)
 		end)
 	end)
+
+	suite:case("resolves nearest nested .config.luau aliases per requiring module", function()
+		withTempRepo({
+			["src/.config.luau"] = [[
+return {
+	luau = {
+		aliases = {
+			root = "./",
+		},
+	},
+}
+]],
+			[".lpm/dep@v1.0.0/src/.config.luau"] = [[
+return {
+	luau = {
+		aliases = {
+			root = "./",
+		},
+	},
+}
+]],
+			[".lpm/dep@v1.0.0/src/nested/mod.luau"] = "return {}",
+		}, { "src", ".lpm/dep@v1.0.0/src/nested" }, function(repoDir)
+			local entryAliases = readProjectAliases(repoDir, "src/init.luau")
+			local depAliases = readProjectAliases(repoDir, ".lpm/dep@v1.0.0/src/nested/mod.luau")
+
+			assert.eq(entryAliases.root, path.format(path.join(repoDir, "src")))
+			assert.eq(depAliases.root, path.format(path.join(repoDir, ".lpm/dep@v1.0.0/src")))
+		end)
+	end)
 end)
