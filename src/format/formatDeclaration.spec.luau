@@ -36,6 +36,7 @@ test.suite("formatDeclaration", function(suite)
 			formatDeclaration(ExportKind.Value, "collide", parseTypeText("(string, arg1: number) -> ()")),
 			"function collide(arg2: string, arg1: number): ()"
 		)
+		assert.eq(formatDeclaration(ExportKind.Value, "beta-key", parseTypeText("() -> ()")), '["beta-key"]: () -> ()')
 		assert.eq(formatDeclaration(ExportKind.Value, "VERSION", parseTypeText("string")), "VERSION: string")
 	end)
 

@@ -89,10 +89,21 @@ local function formatFunctionDeclaration(name: string, exportedType: types.TypeE
 	return `function {name}{genericsText}(\n\t{table.concat(params, ",\n\t")}\n): {returnText}`
 end
 
+local function isValidIdentifier(name: string): boolean
+	return name:match("^[%a_][%w_]*$") ~= nil
+end
+
+local function formatValueKey(name: string): string
+	if isValidIdentifier(name) then
+		return name
+	end
+	return `[{string.format("%q", name)}]`
+end
+
 --[[
 	Writes a whole export as Luau. Types render as `export type Name<T> = ...`,
-	functions render as `function name(...): ...`, and other values render as
-	`name: Type`.
+	functions with valid identifier names render as `function name(...): ...`,
+	and other values render as `name: Type` (or `["key"]: Type`).
 ]]
 local function formatDeclaration(
 	exportKind: types.ExportKind,
@@ -100,13 +111,13 @@ local function formatDeclaration(
 	exportedType: types.TypeExpr,
 	generics: { types.GenericParam }?
 ): string
-	if exportKind == ExportKind.Value and exportedType.tag == TypeTag.Function then
+	if exportKind == ExportKind.Value and exportedType.tag == TypeTag.Function and isValidIdentifier(name) then
 		return formatFunctionDeclaration(name, exportedType)
 	end
 
 	local prefix = if exportKind == ExportKind.Type
 		then `export type {name}{formatGenerics(generics, formatType)} =`
-		else `{name}:`
+		else `{formatValueKey(name)}:`
 
 	local line = `{prefix} {formatType(exportedType)}`
 	if #line <= MAX_LINE_LENGTH then
