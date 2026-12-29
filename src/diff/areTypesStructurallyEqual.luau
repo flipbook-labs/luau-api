@@ -1,8 +1,7 @@
 local TypePackTag = require("@root/enums/TypePackTag")
 local TypeTag = require("@root/enums/TypeTag")
-local canonicalizeGenerics = require("./canonicalizeGenerics")
 local formatTypeKey = require("@root/format/formatTypeKey")
-local substituteGenerics = require("./substituteGenerics")
+local instantiateTypeExport = require("./instantiateTypeExport")
 local types = require("@root/types")
 
 export type TypeContext = {
@@ -16,32 +15,6 @@ type CompareState = {
 }
 
 local areExprsEqual: (before: types.TypeExpr, after: types.TypeExpr, typeContext: TypeContext, state: CompareState) -> boolean
-
-local function instantiateTypeExport(
-	typeExport: types.TypeExport,
-	typeArguments: { types.TypeExpr }?,
-	initialDepth: number
-): types.TypeExpr
-	if #typeExport.generics == 0 then
-		local canonical = canonicalizeGenerics(typeExport.type, nil, initialDepth)
-		return canonical
-	end
-
-	local bindings: { [string]: types.TypeExpr } = {}
-	for index, generic in typeExport.generics do
-		local bound = if typeArguments then typeArguments[index] else nil
-		if not bound and generic.default then
-			bound = substituteGenerics(generic.default, bindings)
-		end
-		if bound then
-			bindings[generic.name] = bound
-		end
-	end
-
-	local expanded = if next(bindings) == nil then typeExport.type else substituteGenerics(typeExport.type, bindings)
-	local canonical = canonicalizeGenerics(expanded, nil, initialDepth)
-	return canonical
-end
 
 local function unwrapPack(pack: types.TypePackExpr?): types.TypePackExpr?
 	if pack and pack.tag == TypePackTag.Explicit and (not pack.types or #pack.types == 0) then
@@ -366,11 +339,12 @@ end
 local function areTypesStructurallyEqual(
 	before: types.TypeExpr,
 	after: types.TypeExpr,
-	typeContext: TypeContext
+	typeContext: TypeContext,
+	initialDepth: number?
 ): boolean
 	return areExprsEqual(before, after, typeContext, {
 		visited = {},
-		genericDepth = 0,
+		genericDepth = initialDepth or 0,
 	})
 end
 

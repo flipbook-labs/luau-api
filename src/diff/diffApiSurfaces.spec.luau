@@ -1056,4 +1056,107 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		assert.eq(report.changes[1].exportName, "TreeB")
 		assert.eq(report.changes[1].changeKind, ChangeKind.Added)
 	end)
+
+	suite:case("preserves surrounding generic depth when comparing aliases inside generic functions", function()
+		local base = makeSurface("v1.0.0", {
+			f = "<T>(box: Factory) -> ()",
+		}, {
+			Factory = {
+				body = "{ make: <U>() -> U }",
+			},
+		})
+		local head = makeSurface("HEAD", {
+			f = "<T>(box: { make: <U>() -> T }) -> ()",
+		}, {
+			Factory = {
+				body = "{ make: <U>() -> U }",
+			},
+		})
+
+		local report = diffApiSurfaces(base, head)
+
+		assert.eq(report.hasBreakingChanges, true)
+		assert.eq(report.recommendedBump, BumpKind.Major)
+		assert.eq(#report.changes, 1)
+		assert.eq(report.changes[1].exportName, "f")
+		assert.eq(report.changes[1].severity, Severity.Breaking)
+	end)
+
+	suite:case(
+		"classifies compatible inlined alias widening on a parameter as additive rather than breaking",
+		function()
+			local base = makeSurface("v1.0.0", {
+				f = "(options: Options) -> ()",
+				g = "(options: Options) -> ()",
+			}, {
+				Options = {
+					body = "{ name: string }",
+				},
+			})
+			local head = makeSurface("HEAD", {
+				f = "(options: { name: string, debug: boolean? }) -> ()",
+				g = "(options: { name: string, requiredFlag: boolean }) -> ()",
+			}, {
+				Options = {
+					body = "{ name: string }",
+				},
+			})
+
+			local report = diffApiSurfaces(base, head)
+
+			local byExport: { [string]: types.ApiChange } = {}
+			for _, change in report.changes do
+				byExport[change.exportName :: string] = change
+			end
+
+			assert.that(byExport.f ~= nil)
+			assert.eq(byExport.f.severity, Severity.Additive)
+			assert.eq(byExport.f.path, "f(options).debug")
+
+			assert.that(byExport.g ~= nil)
+			assert.eq(byExport.g.severity, Severity.Breaking)
+			assert.eq(byExport.g.path, "g(options)")
+		end
+	)
+
+	suite:case("still flags switching a return alias when the old alias narrowed incompatibly", function()
+		local base = makeSurface("v1.19.0", {
+			createNumberControl = "() -> SliderControl",
+		}, {
+			ControlType = {
+				body = '"Number" | "Slider"',
+			},
+			SliderControl = {
+				body = "{ type: ControlType }",
+			},
+			NumberControl = {
+				body = "{ type: ControlType }",
+			},
+		})
+		local head = makeSurface("HEAD", {
+			createNumberControl = "() -> NumberControl",
+		}, {
+			ControlType = {
+				body = '"Number" | "Slider"',
+			},
+			SliderControl = {
+				body = '{ type: "Slider" }',
+			},
+			NumberControl = {
+				body = '{ type: "Number" }',
+			},
+		})
+
+		local report = diffApiSurfaces(base, head)
+		local foundCreateNumberBreak = false
+		for _, change in report.changes do
+			if change.exportName == "createNumberControl" then
+				foundCreateNumberBreak = change.severity == Severity.Breaking
+					and change.before == "SliderControl"
+					and change.after == "NumberControl"
+			end
+		end
+
+		assert.eq(foundCreateNumberBreak, true)
+	end)
 end)

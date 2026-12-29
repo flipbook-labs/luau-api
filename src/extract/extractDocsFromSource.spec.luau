@@ -225,6 +225,7 @@ export type SelectControl<T> = ControlTypes.SelectControl<T>
 return {}
 ]],
 			["src/ControlTypes.luau"] = [[
+--- Base control shape.
 type BaseControl<T> = {
 	default: T?,
 }
@@ -247,14 +248,18 @@ return {}
 		assert.that(docs.types.BooleanControl.location ~= nil)
 		if docs.types.BooleanControl.location then
 			assert.eq(docs.types.BooleanControl.location.file, "src/ControlTypes.luau")
-			assert.eq(docs.types.BooleanControl.location.line, 5)
+			assert.eq(docs.types.BooleanControl.location.line, 6)
+		end
+		assert.that(docs.types.BooleanControl.doc ~= nil)
+		if docs.types.BooleanControl.doc then
+			assert.eq(docs.types.BooleanControl.doc.description, "Base control shape.")
 		end
 
 		assert.that(docs.types.ColourControl ~= nil)
 		assert.that(docs.types.ColourControl.location ~= nil)
 		if docs.types.ColourControl.location then
 			assert.eq(docs.types.ColourControl.location.file, "src/ControlTypes.luau")
-			assert.eq(docs.types.ColourControl.location.line, 8)
+			assert.eq(docs.types.ColourControl.location.line, 9)
 		end
 		assert.that(docs.types.ColourControl.doc ~= nil)
 		if docs.types.ColourControl.doc then
@@ -265,7 +270,7 @@ return {}
 		assert.that(docs.types.SelectControl.location ~= nil)
 		if docs.types.SelectControl.location then
 			assert.eq(docs.types.SelectControl.location.file, "src/ControlTypes.luau")
-			assert.eq(docs.types.SelectControl.location.line, 9)
+			assert.eq(docs.types.SelectControl.location.line, 10)
 		end
 	end)
 end)

@@ -352,7 +352,7 @@ local function extractDocsFromSource(entryPath: string, lookup: types.SourceLook
 			local hasTypeArguments = stmt.type.parameters ~= nil and #stmt.type.parameters > 0
 			local isReexport = not hasTypeArguments or stmt.name.text == stmt.type.name.text
 			local targetPath = mod.requires[stmt.type.prefix.text]
-			if targetPath and isReexport then
+			if targetPath then
 				local targetMod = getModule(targetPath)
 				local targetStmt = if targetMod then targetMod.exportedTypes[stmt.type.name.text] else nil
 				local visitKey = `{targetPath}::{stmt.type.name.text}`
@@ -360,20 +360,17 @@ local function extractDocsFromSource(entryPath: string, lookup: types.SourceLook
 					local nextVisited = table.clone(visited)
 					nextVisited[visitKey] = true
 					local targetDoc, targetLoc = resolveTypeDocs(targetPath, targetStmt, nextVisited)
-					return ownDoc or targetDoc, targetLoc
+					return ownDoc or targetDoc, if isReexport then targetLoc else ownLoc
 				end
 			end
 		elseif stmt.type.tag == "reference" and not stmt.type.prefix then
-			local hasTypeArguments = stmt.type.parameters ~= nil and #stmt.type.parameters > 0
-			if not hasTypeArguments then
-				local sameModTarget = mod.exportedTypes[stmt.type.name.text] or mod.localTypes[stmt.type.name.text]
-				local visitKey = `{modulePath}::{stmt.type.name.text}`
-				if sameModTarget and not visited[visitKey] then
-					local nextVisited = table.clone(visited)
-					nextVisited[visitKey] = true
-					local targetDoc = resolveTypeDocs(modulePath, sameModTarget, nextVisited)
-					return ownDoc or targetDoc, ownLoc
-				end
+			local sameModTarget = mod.exportedTypes[stmt.type.name.text] or mod.localTypes[stmt.type.name.text]
+			local visitKey = `{modulePath}::{stmt.type.name.text}`
+			if sameModTarget and not visited[visitKey] then
+				local nextVisited = table.clone(visited)
+				nextVisited[visitKey] = true
+				local targetDoc = resolveTypeDocs(modulePath, sameModTarget, nextVisited)
+				return ownDoc or targetDoc, ownLoc
 			end
 		end
 

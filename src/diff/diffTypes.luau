@@ -6,21 +6,28 @@ local Variance = require("@root/enums/Variance")
 local areTypesStructurallyEqual = require("./areTypesStructurallyEqual")
 local formatType = require("@root/format/formatType")
 local formatTypeKey = require("@root/format/formatTypeKey")
+local instantiateTypeExport = require("./instantiateTypeExport")
 local types = require("@root/types")
 
 export type TypeContext = areTypesStructurallyEqual.TypeContext
 
+type TraversalState = {
+	visited: { [string]: boolean },
+	genericDepth: number,
+}
+
 local MAX_LISTED_UNION_MEMBERS = 3
 local MAX_UNION_MEMBER_LENGTH = 40
 
-local diffTypeExprs: (
+local diffTypeExprsInner: (
 	before: types.TypeExpr,
 	after: types.TypeExpr,
 	variance: types.Variance,
 	exportKind: types.ExportKind,
 	path: string,
 	changes: { types.ApiChange },
-	typeContext: TypeContext?
+	typeContext: TypeContext?,
+	state: TraversalState
 ) -> ()
 
 local function isOptionalExpr(expr: types.TypeExpr): boolean
@@ -109,16 +116,27 @@ local function getSortedKeys<T>(map: { [string]: T }?): { string }
 	return keys
 end
 
+local function hasBreakingChange(changes: { types.ApiChange }): boolean
+	for _, change in changes do
+		if change.severity == Severity.Breaking then
+			return true
+		end
+	end
+	return false
+end
+
 local function diffGenerics(
 	beforeGenerics: { types.GenericParam }?,
 	afterGenerics: { types.GenericParam }?,
 	exportKind: types.ExportKind,
 	path: string,
 	changes: { types.ApiChange },
-	typeContext: TypeContext?
+	typeContext: TypeContext?,
+	initialDepth: number?
 )
 	local beforeList = beforeGenerics or {}
 	local afterList = afterGenerics or {}
+	local depth = initialDepth or 0
 
 	if #afterList < #beforeList then
 		pushChange(
@@ -149,7 +167,7 @@ local function diffGenerics(
 				typeContext
 				and oldParam.default
 				and newParam.default
-				and areTypesStructurallyEqual(oldParam.default, newParam.default, typeContext)
+				and areTypesStructurallyEqual(oldParam.default, newParam.default, typeContext, depth)
 			)
 		then
 			continue
@@ -226,7 +244,8 @@ local function diffTables(
 	exportKind: types.ExportKind,
 	path: string,
 	changes: { types.ApiChange },
-	typeContext: TypeContext?
+	typeContext: TypeContext?,
+	state: TraversalState
 )
 	local beforeProps = before.properties or {}
 	local afterProps = after.properties or {}
@@ -263,7 +282,7 @@ local function diffTables(
 			-- Unannotated table properties follow the surrounding variance rather
 			-- than strict Luau invariance so narrowing a field on a returned table
 			-- without `read` annotations does not cause noisy breaking reports.
-			diffTypeExprs(oldProp.type, newProp.type, variance, exportKind, propPath, changes, typeContext)
+			diffTypeExprsInner(oldProp.type, newProp.type, variance, exportKind, propPath, changes, typeContext, state)
 		end
 	end
 
@@ -326,16 +345,26 @@ local function diffTables(
 				formatType(after)
 			)
 		end
-		diffTypeExprs(
+		diffTypeExprsInner(
 			before.indexer.key,
 			after.indexer.key,
 			Variance.Invariant,
 			exportKind,
 			`{path}[key]`,
 			changes,
-			typeContext
+			typeContext,
+			state
 		)
-		diffTypeExprs(before.indexer.value, after.indexer.value, variance, exportKind, `{path}[]`, changes, typeContext)
+		diffTypeExprsInner(
+			before.indexer.value,
+			after.indexer.value,
+			variance,
+			exportKind,
+			`{path}[]`,
+			changes,
+			typeContext,
+			state
+		)
 	end
 end
 
@@ -365,7 +394,8 @@ local function diffPackTails(
 	exportKind: types.ExportKind,
 	path: string,
 	changes: { types.ApiChange },
-	typeContext: TypeContext?
+	typeContext: TypeContext?,
+	state: TraversalState
 )
 	if not beforeTail and not afterTail then
 		return
@@ -394,7 +424,7 @@ local function diffPackTails(
 	elseif beforeTail and afterTail then
 		local isBothVariadic = beforeTail.tag == TypePackTag.Variadic and afterTail.tag == TypePackTag.Variadic
 		if isBothVariadic and beforeTail.type and afterTail.type then
-			diffTypeExprs(beforeTail.type, afterTail.type, variance, exportKind, path, changes, typeContext)
+			diffTypeExprsInner(beforeTail.type, afterTail.type, variance, exportKind, path, changes, typeContext, state)
 		elseif formatPackTail(beforeTail, true) ~= formatPackTail(afterTail, true) then
 			pushChange(
 				changes,
@@ -417,7 +447,8 @@ local function diffReturnPacks(
 	exportKind: types.ExportKind,
 	path: string,
 	changes: { types.ApiChange },
-	typeContext: TypeContext?
+	typeContext: TypeContext?,
+	state: TraversalState
 )
 	local beforeTypes = if beforePack
 			and beforePack.tag == TypePackTag.Explicit
@@ -440,14 +471,15 @@ local function diffReturnPacks(
 				if afterTail.tag == TypePackTag.Variadic and afterTail.type then
 					-- A variadic return pack may yield zero values, so each position
 					-- covered by `...T` behaves like `T?`.
-					diffTypeExprs(
+					diffTypeExprsInner(
 						beforeTypes[index],
 						asOptional(afterTail.type),
 						variance,
 						exportKind,
 						`{path}()#{index}`,
 						changes,
-						typeContext
+						typeContext,
+						state
 					)
 				else
 					pushChange(
@@ -492,7 +524,16 @@ local function diffReturnPacks(
 	local sharedCount = math.min(#beforeTypes, #afterTypes)
 	for index = 1, sharedCount do
 		local retPath = if sharedCount == 1 then `{path}()` else `{path}()#{index}`
-		diffTypeExprs(beforeTypes[index], afterTypes[index], variance, exportKind, retPath, changes, typeContext)
+		diffTypeExprsInner(
+			beforeTypes[index],
+			afterTypes[index],
+			variance,
+			exportKind,
+			retPath,
+			changes,
+			typeContext,
+			state
+		)
 	end
 
 	for index = #beforeTypes + 1, #afterTypes do
@@ -504,7 +545,7 @@ local function diffReturnPacks(
 				-- previously covered by `...T` behaved like `T?`.
 				local previousType = asOptional(beforeTail.type)
 				local countBefore = #changes
-				diffTypeExprs(previousType, addedType, variance, exportKind, retPath, changes, typeContext)
+				diffTypeExprsInner(previousType, addedType, variance, exportKind, retPath, changes, typeContext, state)
 				if #changes == countBefore then
 					pushChange(
 						changes,
@@ -546,7 +587,7 @@ local function diffReturnPacks(
 		end
 	end
 
-	diffPackTails(beforeTail, afterTail, variance, exportKind, `{path}()...`, changes, typeContext)
+	diffPackTails(beforeTail, afterTail, variance, exportKind, `{path}()...`, changes, typeContext, state)
 end
 
 local function diffFunctions(
@@ -556,9 +597,20 @@ local function diffFunctions(
 	exportKind: types.ExportKind,
 	path: string,
 	changes: { types.ApiChange },
-	typeContext: TypeContext?
+	typeContext: TypeContext?,
+	state: TraversalState
 )
-	diffGenerics(before.generics, after.generics, exportKind, path, changes, typeContext)
+	local hasGenerics = (before.generics ~= nil and #before.generics > 0)
+		or (after.generics ~= nil and #after.generics > 0)
+	local innerState = state
+	if hasGenerics then
+		innerState = {
+			visited = state.visited,
+			genericDepth = state.genericDepth + 1,
+		}
+	end
+
+	diffGenerics(before.generics, after.generics, exportKind, path, changes, typeContext, innerState.genericDepth)
 
 	local paramVariance = if variance == Variance.Contravariant then Variance.Covariant else Variance.Contravariant
 	local returnVariance = if variance == Variance.Contravariant then Variance.Contravariant else Variance.Covariant
@@ -571,7 +623,16 @@ local function diffFunctions(
 		local oldParam = beforeParams[index]
 		local newParam = afterParams[index]
 		local label = newParam.name or oldParam.name or `arg{index}`
-		diffTypeExprs(oldParam.type, newParam.type, paramVariance, exportKind, `{path}({label})`, changes, typeContext)
+		diffTypeExprsInner(
+			oldParam.type,
+			newParam.type,
+			paramVariance,
+			exportKind,
+			`{path}({label})`,
+			changes,
+			typeContext,
+			innerState
+		)
 	end
 
 	for index = #beforeParams + 1, #afterParams do
@@ -584,7 +645,16 @@ local function diffFunctions(
 				-- previously covered by `...T` behaved like `T?`.
 				local previousType = asOptional(before.vararg.type)
 				local countBefore = #changes
-				diffTypeExprs(previousType, added.type, paramVariance, exportKind, paramPath, changes, typeContext)
+				diffTypeExprsInner(
+					previousType,
+					added.type,
+					paramVariance,
+					exportKind,
+					paramPath,
+					changes,
+					typeContext,
+					innerState
+				)
 				if #changes == countBefore then
 					pushChange(
 						changes,
@@ -634,8 +704,17 @@ local function diffFunctions(
 		)
 	end
 
-	diffPackTails(before.vararg, after.vararg, paramVariance, exportKind, `{path}(...)`, changes, typeContext)
-	diffReturnPacks(before.returns, after.returns, returnVariance, exportKind, path, changes, typeContext)
+	diffPackTails(
+		before.vararg,
+		after.vararg,
+		paramVariance,
+		exportKind,
+		`{path}(...)`,
+		changes,
+		typeContext,
+		innerState
+	)
+	diffReturnPacks(before.returns, after.returns, returnVariance, exportKind, path, changes, typeContext, innerState)
 end
 
 local function diffUnions(
@@ -721,7 +800,8 @@ local function diffOptionalityChange(
 	exportKind: types.ExportKind,
 	path: string,
 	changes: { types.ApiChange },
-	typeContext: TypeContext?
+	typeContext: TypeContext?,
+	state: TraversalState
 )
 	local beforeSig = formatType(before)
 	local afterSig = formatType(after)
@@ -729,7 +809,7 @@ local function diffOptionalityChange(
 	local afterInner = unwrapOptional(after)
 
 	local isSameInner = formatTypeKey(beforeInner) == formatTypeKey(afterInner)
-		or (typeContext ~= nil and areTypesStructurallyEqual(beforeInner, afterInner, typeContext))
+		or (typeContext ~= nil and areTypesStructurallyEqual(beforeInner, afterInner, typeContext, state.genericDepth))
 	if isSameInner then
 		if wasOptional then
 			local severity = if variance == Variance.Covariant then Severity.NonBreaking else Severity.Breaking
@@ -748,7 +828,7 @@ local function diffOptionalityChange(
 	end
 
 	if (wasOptional and variance == Variance.Covariant) or (not wasOptional and variance == Variance.Contravariant) then
-		diffTypeExprs(beforeInner, afterInner, variance, exportKind, path, changes, typeContext)
+		diffTypeExprsInner(beforeInner, afterInner, variance, exportKind, path, changes, typeContext, state)
 		return
 	end
 
@@ -807,41 +887,135 @@ local function diffReferenceExpressions(
 	return false
 end
 
-diffTypeExprs = function(
+--[[
+	When two different types involve a public alias (such as inlining an alias
+	and adding an optional parameter field), check whether expanding the alias
+	produces a purely compatible diff. Breaking diffs fall back to reporting the
+	top-level alias transition directly instead of expanding nested details.
+]]
+local function tryDiffCompatibleAliasChange(
+	before: types.TypeExpr,
+	after: types.TypeExpr,
+	beforeKey: string,
+	afterKey: string,
+	variance: types.Variance,
+	exportKind: types.ExportKind,
+	path: string,
+	changes: { types.ApiChange },
+	typeContext: TypeContext,
+	state: TraversalState
+): boolean
+	local beforeName = if before.tag == TypeTag.Reference and not before.prefix then before.name else nil
+	local afterName = if after.tag == TypeTag.Reference and not after.prefix then after.name else nil
+	local beforeAlias = if beforeName then typeContext.beforeTypes[beforeName] else nil
+	local afterAlias = if afterName then typeContext.afterTypes[afterName] else nil
+	if not beforeAlias and not afterAlias then
+		return false
+	end
+
+	local visitKey = `{beforeKey}\0{afterKey}`
+	if state.visited[visitKey] then
+		return false
+	end
+
+	local nextVisited = table.clone(state.visited)
+	nextVisited[visitKey] = true
+	local nextState: TraversalState = {
+		visited = nextVisited,
+		genericDepth = state.genericDepth,
+	}
+
+	local expandedBefore = if beforeAlias
+		then instantiateTypeExport(beforeAlias, before.parameters, state.genericDepth)
+		else before
+	local expandedAfter = if afterAlias
+		then instantiateTypeExport(afterAlias, after.parameters, state.genericDepth)
+		else after
+
+	local trialChanges: { types.ApiChange } = {}
+	diffTypeExprsInner(expandedBefore, expandedAfter, variance, exportKind, path, trialChanges, typeContext, nextState)
+	if hasBreakingChange(trialChanges) then
+		return false
+	end
+
+	-- If the old alias still exists in the current surface with a different body,
+	-- callers annotated with that alias also need `after` to stay compatible with it.
+	if beforeName then
+		local currentOldAlias = typeContext.afterTypes[beforeName]
+		if currentOldAlias then
+			local expandedCurrentOld = instantiateTypeExport(currentOldAlias, before.parameters, state.genericDepth)
+			if formatTypeKey(expandedCurrentOld) ~= formatTypeKey(expandedBefore) then
+				local currentTrialChanges: { types.ApiChange } = {}
+				diffTypeExprsInner(
+					expandedCurrentOld,
+					expandedAfter,
+					variance,
+					exportKind,
+					path,
+					currentTrialChanges,
+					typeContext,
+					nextState
+				)
+				if hasBreakingChange(currentTrialChanges) then
+					return false
+				end
+			end
+		end
+	end
+
+	for _, change in trialChanges do
+		table.insert(changes, change)
+	end
+	return true
+end
+
+diffTypeExprsInner = function(
 	before: types.TypeExpr,
 	after: types.TypeExpr,
 	variance: types.Variance,
 	exportKind: types.ExportKind,
 	path: string,
 	changes: { types.ApiChange },
-	typeContext: TypeContext?
+	typeContext: TypeContext?,
+	state: TraversalState
 ): ()
-	if formatTypeKey(before) == formatTypeKey(after) then
+	local beforeKey = formatTypeKey(before)
+	local afterKey = formatTypeKey(after)
+	if beforeKey == afterKey then
 		return
 	end
-	if typeContext and areTypesStructurallyEqual(before, after, typeContext) then
+	if typeContext and areTypesStructurallyEqual(before, after, typeContext, state.genericDepth) then
 		return
 	end
 
 	local wasOptional = isOptionalExpr(before)
 	local isOptional = isOptionalExpr(after)
 	if wasOptional ~= isOptional then
-		diffOptionalityChange(before, after, wasOptional, variance, exportKind, path, changes, typeContext)
+		diffOptionalityChange(before, after, wasOptional, variance, exportKind, path, changes, typeContext, state)
 		return
 	end
 
 	if wasOptional and isOptional then
-		diffTypeExprs(unwrapOptional(before), unwrapOptional(after), variance, exportKind, path, changes, typeContext)
+		diffTypeExprsInner(
+			unwrapOptional(before),
+			unwrapOptional(after),
+			variance,
+			exportKind,
+			path,
+			changes,
+			typeContext,
+			state
+		)
 		return
 	end
 
 	if before.tag == TypeTag.Table and after.tag == TypeTag.Table then
-		diffTables(before, after, variance, exportKind, path, changes, typeContext)
+		diffTables(before, after, variance, exportKind, path, changes, typeContext, state)
 		return
 	end
 
 	if before.tag == TypeTag.Function and after.tag == TypeTag.Function then
-		diffFunctions(before, after, variance, exportKind, path, changes, typeContext)
+		diffFunctions(before, after, variance, exportKind, path, changes, typeContext, state)
 		return
 	end
 
@@ -861,7 +1035,7 @@ diffTypeExprs = function(
 		end
 		-- Unannotated array elements follow the surrounding variance, matching
 		-- unannotated table properties above.
-		diffTypeExprs(before.inner, after.inner, variance, exportKind, `{path}[]`, changes, typeContext)
+		diffTypeExprsInner(before.inner, after.inner, variance, exportKind, `{path}[]`, changes, typeContext, state)
 		return
 	end
 
@@ -875,6 +1049,24 @@ diffTypeExprs = function(
 		return
 	end
 
+	if
+		typeContext
+		and tryDiffCompatibleAliasChange(
+			before,
+			after,
+			beforeKey,
+			afterKey,
+			variance,
+			exportKind,
+			path,
+			changes,
+			typeContext,
+			state
+		)
+	then
+		return
+	end
+
 	pushChange(
 		changes,
 		exportKind,
@@ -885,6 +1077,22 @@ diffTypeExprs = function(
 		formatType(before),
 		formatType(after)
 	)
+end
+
+local function diffTypeExprs(
+	before: types.TypeExpr,
+	after: types.TypeExpr,
+	variance: types.Variance,
+	exportKind: types.ExportKind,
+	path: string,
+	changes: { types.ApiChange },
+	typeContext: TypeContext?,
+	initialDepth: number?
+)
+	diffTypeExprsInner(before, after, variance, exportKind, path, changes, typeContext, {
+		visited = {},
+		genericDepth = initialDepth or 0,
+	})
 end
 
 return table.freeze({

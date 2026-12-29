@@ -187,8 +187,18 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 			local oldBody, oldGenerics = canonicalizeGenerics(oldType.type, oldType.generics)
 			local newBody, newGenerics = canonicalizeGenerics(newType.type, newType.generics)
 			local startIndex = #changes + 1
-			diffTypes.diffGenerics(oldGenerics, newGenerics, ExportKind.Type, name, changes, typeContext)
-			diffTypes.diffTypeExprs(oldBody, newBody, Variance.Invariant, ExportKind.Type, name, changes, typeContext)
+			local typeDepth = if #oldGenerics > 0 or #newGenerics > 0 then 1 else 0
+			diffTypes.diffGenerics(oldGenerics, newGenerics, ExportKind.Type, name, changes, typeContext, typeDepth)
+			diffTypes.diffTypeExprs(
+				oldBody,
+				newBody,
+				Variance.Invariant,
+				ExportKind.Type,
+				name,
+				changes,
+				typeContext,
+				typeDepth
+			)
 			stampChangeMetadata(changes, startIndex, name, oldType.location)
 		end
 	end
