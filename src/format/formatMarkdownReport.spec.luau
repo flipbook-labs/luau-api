@@ -11,14 +11,9 @@ local types = require("@root/types")
 
 local function makeReport(changes: { types.ApiChange }, noLongerResolved: { types.ExportRef }?): types.ApiDiffReport
 	local hasBreakingChanges = false
-	local hasBreakingTypeChanges = false
 	for _, change in changes do
 		if change.severity == Severity.Breaking then
-			if change.exportKind == ExportKind.Type then
-				hasBreakingTypeChanges = true
-			else
-				hasBreakingChanges = true
-			end
+			hasBreakingChanges = true
 		end
 	end
 	return {
@@ -26,9 +21,8 @@ local function makeReport(changes: { types.ApiChange }, noLongerResolved: { type
 		baselineRef = "v1.17.0",
 		currentRef = "ae7ffbd47e2e29eb61b82e439eda2058ff19591d",
 		entryModule = "src/init.luau",
-		recommendedBump = if hasBreakingChanges or hasBreakingTypeChanges then BumpKind.Major else BumpKind.Minor,
+		recommendedBump = if hasBreakingChanges then BumpKind.Major else BumpKind.Minor,
 		hasBreakingChanges = hasBreakingChanges,
-		hasBreakingTypeChanges = hasBreakingTypeChanges,
 		changes = changes,
 		noLongerResolved = noLongerResolved or {},
 		warnings = {},
@@ -260,8 +254,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 			currentRef = "HEAD",
 			entryModule = "src/init.luau",
 			recommendedBump = BumpKind.Major,
-			hasBreakingChanges = false,
-			hasBreakingTypeChanges = true,
+			hasBreakingChanges = true,
 			changes = {
 				{
 					exportKind = ExportKind.Type,
@@ -350,7 +343,6 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 			entryModule = "src/init.luau",
 			recommendedBump = BumpKind.None,
 			hasBreakingChanges = false,
-			hasBreakingTypeChanges = false,
 			changes = {},
 			noLongerResolved = {},
 			warnings = {},
@@ -386,7 +378,6 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 			entryModule = "src/init.luau",
 			recommendedBump = BumpKind.None,
 			hasBreakingChanges = false,
-			hasBreakingTypeChanges = false,
 			changes = {},
 			noLongerResolved = {},
 			warnings = {

@@ -40,19 +40,14 @@ local function isComparable(
 	return isResolved(baseline, exportKind, name) and isResolved(current, exportKind, name)
 end
 
-local function computeBump(changes: { types.ApiChange }): (types.BumpKind, boolean, boolean)
-	local hasBreakingValue = false
-	local hasBreakingType = false
+local function computeBump(changes: { types.ApiChange }): (types.BumpKind, boolean)
+	local hasBreaking = false
 	local hasAdditive = false
 	local hasNonBreaking = false
 
 	for _, change in changes do
 		if change.severity == Severity.Breaking then
-			if change.exportKind == ExportKind.Type then
-				hasBreakingType = true
-			else
-				hasBreakingValue = true
-			end
+			hasBreaking = true
 		elseif change.severity == Severity.Additive then
 			hasAdditive = true
 		else
@@ -60,14 +55,14 @@ local function computeBump(changes: { types.ApiChange }): (types.BumpKind, boole
 		end
 	end
 
-	if hasBreakingValue or hasBreakingType then
-		return BumpKind.Major, hasBreakingValue, hasBreakingType
+	if hasBreaking then
+		return BumpKind.Major, true
 	elseif hasAdditive then
-		return BumpKind.Minor, false, false
+		return BumpKind.Minor, false
 	elseif hasNonBreaking then
-		return BumpKind.Patch, false, false
+		return BumpKind.Patch, false
 	end
-	return BumpKind.None, false, false
+	return BumpKind.None, false
 end
 
 local function stampChangeMetadata(
@@ -230,7 +225,7 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 		end
 	end
 
-	local bump, hasBreaking, hasBreakingTypes = computeBump(changes)
+	local bump, hasBreaking = computeBump(changes)
 
 	return {
 		schemaVersion = 1,
@@ -239,7 +234,6 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 		entryModule = current.entryModule,
 		recommendedBump = bump,
 		hasBreakingChanges = hasBreaking,
-		hasBreakingTypeChanges = hasBreakingTypes,
 		changes = changes,
 		noLongerResolved = noLongerResolved,
 		warnings = warnings,
