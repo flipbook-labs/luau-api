@@ -1,7 +1,7 @@
 return {
 	package = {
 		name = "LuauApi",
-		version = "0.1.0",
+		version = "0.1.1",
 		files = {
 			"/init.luau",
 			"/cli.luau",
