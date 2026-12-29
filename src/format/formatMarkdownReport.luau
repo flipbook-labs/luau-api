@@ -259,9 +259,9 @@ end
 local function formatNewExports(changes: { types.ApiChange }): string
 	local blocks: { string } = {}
 	for _, change in changes do
-		local name = getExportName(change)
+		local name = getExportName(change):gsub("&", "&amp;"):gsub("<", "&lt;")
 		local declaration = change.declaration or change.path
-		table.insert(blocks, `**\`{name}\`**\n\n\`\`\`luau\n{declaration}\n\`\`\``)
+		table.insert(blocks, `**{name}**\n\n\`\`\`luau\n{declaration}\n\`\`\``)
 	end
 	return table.concat(blocks, "\n\n")
 end

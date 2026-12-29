@@ -175,7 +175,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 			assert.eq(markdown:find("<summary>✨", 1, true), nil)
 			assert.strContains(
 				markdown,
-				"### ✨ New exports\n\n**`Id`**\n\n```luau\nexport type Id<T> = T | number\n```"
+				"### ✨ New exports\n\n**Id**\n\n```luau\nexport type Id<T> = T | number\n```"
 			)
 		end
 	end)
@@ -326,7 +326,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.strContains(markdown, "### ⚠️ Breaking type changes")
 		assert.strContains(markdown, "| `load` | Parameter `id` changed from `string \\| number` to `Id<string>` |")
 		assert.strContains(markdown, '| `BooleanControl` | `.type` changed from `ControlType` to `"Boolean"` |')
-		assert.strContains(markdown, "### ✨ New exports\n\n**`Id`**\n\n```luau\nexport type Id<T> = T | number\n```")
+		assert.strContains(markdown, "### ✨ New exports\n\n**Id**\n\n```luau\nexport type Id<T> = T | number\n```")
 	end)
 
 	suite:case("renders an unchanged message when there are no API differences", function()
