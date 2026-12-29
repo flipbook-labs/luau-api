@@ -4,7 +4,7 @@ local io = require("@std/io")
 local path = require("@std/path")
 local process = require("@std/process")
 
-local checkChangewriteGate = require("@root/ci/checkChangewriteGate")
+local checkChangewriteGate = require("@root/cli/checkChangewriteGate")
 local diffApiSurfaces = require("@root/diff/diffApiSurfaces")
 local formatMarkdownReport = require("@root/format/formatMarkdownReport")
 local logger = require("@root/cli/logger")

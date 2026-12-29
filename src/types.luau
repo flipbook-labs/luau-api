@@ -184,17 +184,6 @@ export type ApiDiffReport = {
 	warnings: { ApiWarning },
 }
 
-export type ChangewriteGateOptions = {
-	gateTypes: boolean?,
-}
-
-export type ChangewriteGateResult = {
-	isAllowed: boolean,
-	matchingEntries: { string },
-	unresolvedValues: { string },
-	unresolvedTypes: { string },
-}
-
 export type ExtractOptions = {
 	sourcemapPath: string?,
 	defsPath: string?,

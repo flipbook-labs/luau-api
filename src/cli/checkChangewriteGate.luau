@@ -4,6 +4,17 @@ local syntaxTypes = require("@std/syntax/types")
 local ExportKind = require("@root/enums/ExportKind")
 local types = require("@root/types")
 
+export type Options = {
+	gateTypes: boolean?,
+}
+
+export type Result = {
+	isAllowed: boolean,
+	matchingEntries: { string },
+	unresolvedValues: { string },
+	unresolvedTypes: { string },
+}
+
 local function hasBreakingFlag(expr: syntaxTypes.CstExpr): boolean
 	if expr.tag ~= "table" then
 		return false
@@ -51,8 +62,8 @@ end
 local function checkChangewriteGate(
 	report: types.ApiDiffReport,
 	entries: { [string]: string },
-	options: types.ChangewriteGateOptions?
-): types.ChangewriteGateResult
+	options: Options?
+): Result
 	local shouldGateTypes = if options then options.gateTypes == true else false
 
 	local unresolvedValues: { string } = {}
