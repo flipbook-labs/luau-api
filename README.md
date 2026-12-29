@@ -9,7 +9,7 @@ It runs as a GitHub Action on pull requests, as a compiled CLI for local runs an
 As a GitHub Action:
 
 ```yaml
-- uses: flipbook-labs/luau-api@v0.1.0
+- uses: flipbook-labs/luau-api@v0.1.1
 ```
 
 With Rokit, for the CLI:
@@ -22,7 +22,7 @@ With Lute, for the Luau library, add this to `pkg.luau` and run `lute pkg instal
 
 ```luau
 ["luau-api"] = {
-	rev = "v0.1.0",
+	rev = "v0.1.1",
 	sourceKind = "github",
 	source = "https://github.com/flipbook-labs/luau-api",
 },
@@ -58,7 +58,7 @@ api-diff:
     - name: Install Dependencies
       run: lute run install
 
-    - uses: flipbook-labs/luau-api@v0.1.0
+    - uses: flipbook-labs/luau-api@v0.1.1
       with:
         gate: "true"
 ```
@@ -73,7 +73,7 @@ luau-api diff baseline-api.json docs/src/data/api.json --gate
 Import the library in Luau when you want programmatic access to the extracted API or diff report:
 
 ```luau
-local LuauApi = require("@lpm/luau-api@v0.1.0")
+local LuauApi = require("@lpm/luau-api@v0.1.1")
 
 local surface = LuauApi.extractApiSurface(".", "src/init.luau", "main")
 local json = LuauApi.serializeJson(surface, true)

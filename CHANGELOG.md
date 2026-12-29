@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## v0.1.1
+
+Features 1 · Fixes 1
+
+### Features
+
+- Re-enable macOS arm64 release binaries in the build matrix. ([#8](https://github.com/flipbook-labs/luau-api/pull/8))
+
+### Fixes
+
+- Use `@self` and relative requires in root entrypoints so vendored `@lpm/luau-api` packages resolve without a root `.config.luau`. ([#9](https://github.com/flipbook-labs/luau-api/pull/9))
+
 ## v0.1.0
 
 Features 2 · Internal 1
