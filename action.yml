@@ -35,10 +35,6 @@ inputs:
     description: Path to write the JSON diff report.
     required: false
     default: ""
-  ir-out:
-    description: Path to write the working tree's extracted API JSON.
-    required: false
-    default: ""
   github-token:
     description: Token used to download release binaries and post pull request comments. Defaults to the built-in GITHUB_TOKEN.
     required: false
@@ -83,7 +79,6 @@ runs:
         INPUT_COMMENT: ${{ inputs.comment }}
         INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
         INPUT_JSON_OUT: ${{ inputs.json-out }}
-        INPUT_IR_OUT: ${{ inputs.ir-out }}
         EVENT_NAME: ${{ github.event_name }}
         REPO: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -117,9 +112,6 @@ runs:
         fi
         if [[ -n "$INPUT_PROJECT" ]]; then
           args+=("--project" "$INPUT_PROJECT")
-        fi
-        if [[ -n "$INPUT_IR_OUT" ]]; then
-          args+=("--ir-out" "$INPUT_IR_OUT")
         fi
         if [[ "$INPUT_GATE" == "true" ]]; then
           args+=("--gate")

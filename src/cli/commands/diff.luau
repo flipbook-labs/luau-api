@@ -51,9 +51,6 @@ parser:add("markdown-out", "option", {
 parser:add("json-out", "option", {
 	help = "Write the JSON diff report to this file",
 })
-parser:add("ir-out", "option", {
-	help = "Write the working tree's extracted API JSON to this file",
-})
 parser:add("sha", "option", {
 	help = "Commit SHA to label the current ref in the report",
 })
@@ -135,11 +132,6 @@ local function run()
 	local jsonOut = parser:get("json-out")
 	if jsonOut then
 		writeFileWithParents(jsonOut, `{serializeJson(report, true)}\n`)
-	end
-
-	local irOut = parser:get("ir-out")
-	if irOut then
-		writeFileWithParents(irOut, `{serializeJson(currentSurface, true)}\n`)
 	end
 
 	local pullRequest = parser:get("pr")

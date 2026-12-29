@@ -64,7 +64,7 @@ luau-api extract --entry src/init.luau --out docs/src/data/api.json
 luau-api diff --base v1.0.0 --entry src/init.luau --gate
 ```
 
-Import the library in Luau when you want programmatic access to the extracted IR or diff report:
+Import the library in Luau when you want programmatic access to the extracted API or diff report:
 
 ```luau
 local LuauApi = require("@lpm/luau-api@v0.1.0")
@@ -76,7 +76,7 @@ local json = LuauApi.serializeJson(surface, true)
 ## Commands
 
 - `extract`: Extracts every exported value, `export type`, doc comment, category, and source location from `--entry` and writes JSON to `--out` or standard output.
-- `diff`: Compares the working tree against `--base` or the latest git release tag, prints a Markdown report, and optionally writes `--markdown-out`, `--json-out`, and `--ir-out`. Pass `--gate` to fail when breaking or unresolved value export changes lack a Changewrite entry with `bump = "major"` or `flags = { "Breaking" }`.
+- `diff`: Compares the working tree against `--base` or the latest git release tag, prints a Markdown report, and optionally writes `--markdown-out` and `--json-out`. Pass `--gate` to fail when breaking or unresolved value export changes lack a Changewrite entry with `bump = "major"` or `flags = { "Breaking" }`.
 
 Run `luau-api help` or `luau-api <command> --help` for every flag and option.
 
@@ -92,7 +92,6 @@ Run `luau-api help` or `luau-api <command> --help` for every flag and option.
 | `comment` | No | Post or update the Markdown report as a pull request comment. | `"true"` |
 | `write-summary` | No | Write the Markdown report to the GitHub job summary. | `"true"` |
 | `json-out` | No | Path to write the JSON diff report. | `""` |
-| `ir-out` | No | Path to write the working tree's extracted API JSON. | `""` |
 | `github-token` | No | Token used to download release binaries and post pull request comments. | `${{ github.token }}` |
 
 ## Action outputs
