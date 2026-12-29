@@ -99,6 +99,7 @@ export type ExtractedExportDocs = {
 
 export type ExtractedDocs = {
 	moduleDoc: DocComment?,
+	categoryOrder: { string },
 	values: { [string]: ExtractedExportDocs },
 	types: { [string]: ExtractedExportDocs },
 }
@@ -107,6 +108,7 @@ export type ValueExport = {
 	name: string,
 	type: TypeExpr,
 	signature: string,
+	declaration: string?,
 	doc: DocComment?,
 	location: SourceLocation?,
 	category: string?,
@@ -117,6 +119,7 @@ export type TypeExport = {
 	generics: { GenericParam },
 	type: TypeExpr,
 	signature: string,
+	declaration: string?,
 	doc: DocComment?,
 	location: SourceLocation?,
 }
@@ -137,6 +140,7 @@ export type ApiSurface = {
 	entryModule: string,
 	ref: string?,
 	doc: DocComment?,
+	categoryOrder: { string }?,
 	values: { [string]: ValueExport },
 	types: { [string]: TypeExport },
 	warnings: { ApiWarning },

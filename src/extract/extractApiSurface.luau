@@ -3,10 +3,12 @@ local json = require("@std/json")
 local path = require("@std/path")
 local process = require("@std/process")
 
+local ExportKind = require("@root/enums/ExportKind")
 local createTempDir = require("./createTempDir")
 local extractDocsFromSource = require("./extractDocsFromSource")
 local extractExportNamesFromSource = require("./extractExportNamesFromSource")
 local extractTypesFromSource = require("./extractTypesFromSource")
+local formatDeclaration = require("@root/format/formatDeclaration")
 local parseAnnotatedExports = require("./parseAnnotatedExports")
 local parseAnnotatedLocals = require("./parseAnnotatedLocals")
 local prepareShadowSource = require("./prepareShadowSource")
@@ -295,6 +297,7 @@ local function extractApiSurface(
 		end
 
 		for name, valueExport in values do
+			valueExport.declaration = formatDeclaration(ExportKind.Value, name, valueExport.type)
 			local valueDoc = extractedDocs.values[name]
 			if valueDoc then
 				valueExport.doc = valueDoc.doc
@@ -304,6 +307,7 @@ local function extractApiSurface(
 		end
 
 		for name, typeExport in exportedTypes do
+			typeExport.declaration = formatDeclaration(ExportKind.Type, name, typeExport.type, typeExport.generics)
 			local typeDoc = extractedDocs.types[name]
 			if typeDoc then
 				typeExport.doc = typeDoc.doc
@@ -332,6 +336,7 @@ local function extractApiSurface(
 			entryModule = entryRelPath,
 			ref = refLabel,
 			doc = extractedDocs.moduleDoc,
+			categoryOrder = extractedDocs.categoryOrder,
 			values = values,
 			types = exportedTypes,
 			warnings = warnings,
