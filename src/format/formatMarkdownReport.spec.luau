@@ -167,13 +167,17 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.strContains(markdown, "Parameter `id`: Removed union member Id&lt;string>")
 	end)
 
-	suite:case("shows new exports as Luau, closed only when something breaks", function()
+	suite:case("shows new exports uncollapsed with each symbol name above its Luau snippet", function()
 		local additive = formatMarkdownReport(makeReport({ newExport }))
 		local breaking = formatMarkdownReport(makeReport({ newExport, loadChange }))
 
-		assert.strContains(additive, "<details open>\n<summary>✨ <b>1 new export</b></summary>")
-		assert.strContains(additive, "```luau\nexport type Id<T> = T | number\n```")
-		assert.strContains(breaking, "<details>\n<summary>✨ <b>1 new export</b></summary>")
+		for _, markdown in { additive, breaking } do
+			assert.eq(markdown:find("<summary>✨", 1, true), nil)
+			assert.strContains(
+				markdown,
+				"### ✨ New exports\n\n**`Id`**\n\n```luau\nexport type Id<T> = T | number\n```"
+			)
+		end
 	end)
 
 	suite:case("shows a removed export under breaking changes", function()
@@ -322,7 +326,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.strContains(markdown, "### ⚠️ Breaking type changes")
 		assert.strContains(markdown, "| `load` | Parameter `id` changed from `string \\| number` to `Id<string>` |")
 		assert.strContains(markdown, '| `BooleanControl` | `.type` changed from `ControlType` to `"Boolean"` |')
-		assert.strContains(markdown, "<details>\n<summary>✨ <b>1 new export</b></summary>")
+		assert.strContains(markdown, "### ✨ New exports\n\n**`Id`**\n\n```luau\nexport type Id<T> = T | number\n```")
 	end)
 
 	suite:case("renders an unchanged message when there are no API differences", function()

@@ -3,9 +3,12 @@ local Severity = require("@root/enums/Severity")
 local TypePackTag = require("@root/enums/TypePackTag")
 local TypeTag = require("@root/enums/TypeTag")
 local Variance = require("@root/enums/Variance")
+local areTypesStructurallyEqual = require("./areTypesStructurallyEqual")
 local formatType = require("@root/format/formatType")
 local formatTypeKey = require("@root/format/formatTypeKey")
 local types = require("@root/types")
+
+export type TypeContext = areTypesStructurallyEqual.TypeContext
 
 local MAX_LISTED_UNION_MEMBERS = 3
 local MAX_UNION_MEMBER_LENGTH = 40
@@ -16,7 +19,8 @@ local diffTypeExprs: (
 	variance: types.Variance,
 	exportKind: types.ExportKind,
 	path: string,
-	changes: { types.ApiChange }
+	changes: { types.ApiChange },
+	typeContext: TypeContext?
 ) -> ()
 
 local function isOptionalExpr(expr: types.TypeExpr): boolean
@@ -110,7 +114,8 @@ local function diffGenerics(
 	afterGenerics: { types.GenericParam }?,
 	exportKind: types.ExportKind,
 	path: string,
-	changes: { types.ApiChange }
+	changes: { types.ApiChange },
+	typeContext: TypeContext?
 )
 	local beforeList = beforeGenerics or {}
 	local afterList = afterGenerics or {}
@@ -138,7 +143,15 @@ local function diffGenerics(
 		local oldDefault = if oldParam.default then formatType(oldParam.default) else nil
 		local newDefault = if newParam.default then formatType(newParam.default) else nil
 		local genericPath = `{path}<{newParam.displayName or newParam.name}>`
-		if oldKey == newKey then
+		if
+			oldKey == newKey
+			or (
+				typeContext
+				and oldParam.default
+				and newParam.default
+				and areTypesStructurallyEqual(oldParam.default, newParam.default, typeContext)
+			)
+		then
 			continue
 		elseif not newDefault then
 			pushChange(
@@ -212,7 +225,8 @@ local function diffTables(
 	variance: types.Variance,
 	exportKind: types.ExportKind,
 	path: string,
-	changes: { types.ApiChange }
+	changes: { types.ApiChange },
+	typeContext: TypeContext?
 )
 	local beforeProps = before.properties or {}
 	local afterProps = after.properties or {}
@@ -249,7 +263,7 @@ local function diffTables(
 			-- Unannotated table properties follow the surrounding variance rather
 			-- than strict Luau invariance so narrowing a field on a returned table
 			-- without `read` annotations does not cause noisy breaking reports.
-			diffTypeExprs(oldProp.type, newProp.type, variance, exportKind, propPath, changes)
+			diffTypeExprs(oldProp.type, newProp.type, variance, exportKind, propPath, changes, typeContext)
 		end
 	end
 
@@ -312,8 +326,16 @@ local function diffTables(
 				formatType(after)
 			)
 		end
-		diffTypeExprs(before.indexer.key, after.indexer.key, Variance.Invariant, exportKind, `{path}[key]`, changes)
-		diffTypeExprs(before.indexer.value, after.indexer.value, variance, exportKind, `{path}[]`, changes)
+		diffTypeExprs(
+			before.indexer.key,
+			after.indexer.key,
+			Variance.Invariant,
+			exportKind,
+			`{path}[key]`,
+			changes,
+			typeContext
+		)
+		diffTypeExprs(before.indexer.value, after.indexer.value, variance, exportKind, `{path}[]`, changes, typeContext)
 	end
 end
 
@@ -342,7 +364,8 @@ local function diffPackTails(
 	variance: types.Variance,
 	exportKind: types.ExportKind,
 	path: string,
-	changes: { types.ApiChange }
+	changes: { types.ApiChange },
+	typeContext: TypeContext?
 )
 	if not beforeTail and not afterTail then
 		return
@@ -371,7 +394,7 @@ local function diffPackTails(
 	elseif beforeTail and afterTail then
 		local isBothVariadic = beforeTail.tag == TypePackTag.Variadic and afterTail.tag == TypePackTag.Variadic
 		if isBothVariadic and beforeTail.type and afterTail.type then
-			diffTypeExprs(beforeTail.type, afterTail.type, variance, exportKind, path, changes)
+			diffTypeExprs(beforeTail.type, afterTail.type, variance, exportKind, path, changes, typeContext)
 		elseif formatPackTail(beforeTail, true) ~= formatPackTail(afterTail, true) then
 			pushChange(
 				changes,
@@ -393,7 +416,8 @@ local function diffReturnPacks(
 	variance: types.Variance,
 	exportKind: types.ExportKind,
 	path: string,
-	changes: { types.ApiChange }
+	changes: { types.ApiChange },
+	typeContext: TypeContext?
 )
 	local beforeTypes = if beforePack
 			and beforePack.tag == TypePackTag.Explicit
@@ -422,7 +446,8 @@ local function diffReturnPacks(
 						variance,
 						exportKind,
 						`{path}()#{index}`,
-						changes
+						changes,
+						typeContext
 					)
 				else
 					pushChange(
@@ -467,7 +492,7 @@ local function diffReturnPacks(
 	local sharedCount = math.min(#beforeTypes, #afterTypes)
 	for index = 1, sharedCount do
 		local retPath = if sharedCount == 1 then `{path}()` else `{path}()#{index}`
-		diffTypeExprs(beforeTypes[index], afterTypes[index], variance, exportKind, retPath, changes)
+		diffTypeExprs(beforeTypes[index], afterTypes[index], variance, exportKind, retPath, changes, typeContext)
 	end
 
 	for index = #beforeTypes + 1, #afterTypes do
@@ -479,7 +504,7 @@ local function diffReturnPacks(
 				-- previously covered by `...T` behaved like `T?`.
 				local previousType = asOptional(beforeTail.type)
 				local countBefore = #changes
-				diffTypeExprs(previousType, addedType, variance, exportKind, retPath, changes)
+				diffTypeExprs(previousType, addedType, variance, exportKind, retPath, changes, typeContext)
 				if #changes == countBefore then
 					pushChange(
 						changes,
@@ -521,7 +546,7 @@ local function diffReturnPacks(
 		end
 	end
 
-	diffPackTails(beforeTail, afterTail, variance, exportKind, `{path}()...`, changes)
+	diffPackTails(beforeTail, afterTail, variance, exportKind, `{path}()...`, changes, typeContext)
 end
 
 local function diffFunctions(
@@ -530,9 +555,10 @@ local function diffFunctions(
 	variance: types.Variance,
 	exportKind: types.ExportKind,
 	path: string,
-	changes: { types.ApiChange }
+	changes: { types.ApiChange },
+	typeContext: TypeContext?
 )
-	diffGenerics(before.generics, after.generics, exportKind, path, changes)
+	diffGenerics(before.generics, after.generics, exportKind, path, changes, typeContext)
 
 	local paramVariance = if variance == Variance.Contravariant then Variance.Covariant else Variance.Contravariant
 	local returnVariance = if variance == Variance.Contravariant then Variance.Contravariant else Variance.Covariant
@@ -545,7 +571,7 @@ local function diffFunctions(
 		local oldParam = beforeParams[index]
 		local newParam = afterParams[index]
 		local label = newParam.name or oldParam.name or `arg{index}`
-		diffTypeExprs(oldParam.type, newParam.type, paramVariance, exportKind, `{path}({label})`, changes)
+		diffTypeExprs(oldParam.type, newParam.type, paramVariance, exportKind, `{path}({label})`, changes, typeContext)
 	end
 
 	for index = #beforeParams + 1, #afterParams do
@@ -558,7 +584,7 @@ local function diffFunctions(
 				-- previously covered by `...T` behaved like `T?`.
 				local previousType = asOptional(before.vararg.type)
 				local countBefore = #changes
-				diffTypeExprs(previousType, added.type, paramVariance, exportKind, paramPath, changes)
+				diffTypeExprs(previousType, added.type, paramVariance, exportKind, paramPath, changes, typeContext)
 				if #changes == countBefore then
 					pushChange(
 						changes,
@@ -608,8 +634,8 @@ local function diffFunctions(
 		)
 	end
 
-	diffPackTails(before.vararg, after.vararg, paramVariance, exportKind, `{path}(...)`, changes)
-	diffReturnPacks(before.returns, after.returns, returnVariance, exportKind, path, changes)
+	diffPackTails(before.vararg, after.vararg, paramVariance, exportKind, `{path}(...)`, changes, typeContext)
+	diffReturnPacks(before.returns, after.returns, returnVariance, exportKind, path, changes, typeContext)
 end
 
 local function diffUnions(
@@ -694,14 +720,17 @@ local function diffOptionalityChange(
 	variance: types.Variance,
 	exportKind: types.ExportKind,
 	path: string,
-	changes: { types.ApiChange }
+	changes: { types.ApiChange },
+	typeContext: TypeContext?
 )
 	local beforeSig = formatType(before)
 	local afterSig = formatType(after)
 	local beforeInner = unwrapOptional(before)
 	local afterInner = unwrapOptional(after)
 
-	if formatTypeKey(beforeInner) == formatTypeKey(afterInner) then
+	local isSameInner = formatTypeKey(beforeInner) == formatTypeKey(afterInner)
+		or (typeContext ~= nil and areTypesStructurallyEqual(beforeInner, afterInner, typeContext))
+	if isSameInner then
 		if wasOptional then
 			local severity = if variance == Variance.Covariant then Severity.NonBreaking else Severity.Breaking
 			local message = if variance == Variance.Covariant
@@ -719,7 +748,7 @@ local function diffOptionalityChange(
 	end
 
 	if (wasOptional and variance == Variance.Covariant) or (not wasOptional and variance == Variance.Contravariant) then
-		diffTypeExprs(beforeInner, afterInner, variance, exportKind, path, changes)
+		diffTypeExprs(beforeInner, afterInner, variance, exportKind, path, changes, typeContext)
 		return
 	end
 
@@ -784,31 +813,35 @@ diffTypeExprs = function(
 	variance: types.Variance,
 	exportKind: types.ExportKind,
 	path: string,
-	changes: { types.ApiChange }
+	changes: { types.ApiChange },
+	typeContext: TypeContext?
 ): ()
 	if formatTypeKey(before) == formatTypeKey(after) then
+		return
+	end
+	if typeContext and areTypesStructurallyEqual(before, after, typeContext) then
 		return
 	end
 
 	local wasOptional = isOptionalExpr(before)
 	local isOptional = isOptionalExpr(after)
 	if wasOptional ~= isOptional then
-		diffOptionalityChange(before, after, wasOptional, variance, exportKind, path, changes)
+		diffOptionalityChange(before, after, wasOptional, variance, exportKind, path, changes, typeContext)
 		return
 	end
 
 	if wasOptional and isOptional then
-		diffTypeExprs(unwrapOptional(before), unwrapOptional(after), variance, exportKind, path, changes)
+		diffTypeExprs(unwrapOptional(before), unwrapOptional(after), variance, exportKind, path, changes, typeContext)
 		return
 	end
 
 	if before.tag == TypeTag.Table and after.tag == TypeTag.Table then
-		diffTables(before, after, variance, exportKind, path, changes)
+		diffTables(before, after, variance, exportKind, path, changes, typeContext)
 		return
 	end
 
 	if before.tag == TypeTag.Function and after.tag == TypeTag.Function then
-		diffFunctions(before, after, variance, exportKind, path, changes)
+		diffFunctions(before, after, variance, exportKind, path, changes, typeContext)
 		return
 	end
 
@@ -828,7 +861,7 @@ diffTypeExprs = function(
 		end
 		-- Unannotated array elements follow the surrounding variance, matching
 		-- unannotated table properties above.
-		diffTypeExprs(before.inner, after.inner, variance, exportKind, `{path}[]`, changes)
+		diffTypeExprs(before.inner, after.inner, variance, exportKind, `{path}[]`, changes, typeContext)
 		return
 	end
 

@@ -974,4 +974,100 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		assert.eq(report.changes[1].path, "consume(result)")
 		assert.eq(report.changes[1].severity, Severity.Breaking)
 	end)
+
+	suite:case("ignores alias renames when the underlying types are structurally identical", function()
+		local base = makeSurface("v1.19.0", {
+			schedule = "(priority: StoryModuleRequestPriority?) -> ()",
+			createNumberControl = "() -> SliderControl",
+		}, {
+			StoryModuleRequestPriority = {
+				body = '"Background" | "Interactive"',
+			},
+			StoryRequest = {
+				body = "{ priority: StoryModuleRequestPriority?, storyModule: ModuleScript }",
+			},
+			SliderControl = {
+				body = '{ type: "Slider" }',
+			},
+			NumberControl = {
+				body = '{ type: "Number" }',
+			},
+		})
+		local head = makeSurface("HEAD", {
+			schedule = "(priority: RequestPriority?) -> ()",
+			createNumberControl = "() -> NumberControl",
+		}, {
+			StoryModuleRequestPriority = {
+				body = '"Background" | "Interactive"',
+			},
+			RequestPriority = {
+				body = '"Interactive" | "Background"',
+			},
+			StoryRequest = {
+				body = "{ priority: RequestPriority?, storyModule: ModuleScript }",
+			},
+			SliderControl = {
+				body = '{ type: "Slider" }',
+			},
+			NumberControl = {
+				body = '{ type: "Number" }',
+			},
+		})
+
+		local report = diffApiSurfaces(base, head)
+
+		local byExport: { [string]: types.ApiChange } = {}
+		for _, change in report.changes do
+			byExport[change.exportName :: string] = change
+		end
+
+		assert.eq(byExport.StoryRequest, nil)
+		assert.eq(byExport.schedule, nil)
+		assert.that(byExport.RequestPriority ~= nil)
+		assert.eq(byExport.RequestPriority.changeKind, ChangeKind.Added)
+		assert.that(byExport.createNumberControl ~= nil)
+		assert.eq(byExport.createNumberControl.severity, Severity.Breaking)
+	end)
+
+	suite:case("treats inlined, generic, and recursive structurally identical aliases as unchanged", function()
+		local base = makeSurface("v1.0.0", {
+			wrap = "(box: Box<OldId>, tree: TreeA) -> ()",
+		}, {
+			OldId = {
+				body = "string",
+			},
+			Box = {
+				generics = { "T" },
+				body = "{ item: T }",
+			},
+			TreeA = {
+				body = "{ value: number, next: TreeA? }",
+			},
+		})
+		local head = makeSurface("HEAD", {
+			wrap = "(box: { item: string }, tree: TreeB) -> ()",
+		}, {
+			OldId = {
+				body = "string",
+			},
+			Box = {
+				generics = { "T" },
+				body = "{ item: T }",
+			},
+			TreeA = {
+				body = "{ value: number, next: TreeA? }",
+			},
+			TreeB = {
+				body = "{ value: number, next: TreeB? }",
+			},
+		})
+
+		local report = diffApiSurfaces(base, head)
+
+		assert.eq(report.hasBreakingChanges, false)
+		assert.eq(report.hasBreakingTypeChanges, false)
+		assert.eq(#report.changes, 1)
+		assert.eq(report.changes[1].exportName, "TreeB")
+		assert.eq(report.changes[1].changeKind, ChangeKind.Added)
+	end)
 end)

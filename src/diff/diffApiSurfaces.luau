@@ -86,6 +86,23 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 	local changes: { types.ApiChange } = {}
 	local noLongerResolved: { types.ExportRef } = {}
 
+	local beforeComparableTypes: { [string]: types.TypeExport } = {}
+	for name, typeExport in baseline.types do
+		if isResolved(baseline, ExportKind.Type, name) then
+			beforeComparableTypes[name] = typeExport
+		end
+	end
+	local afterComparableTypes: { [string]: types.TypeExport } = {}
+	for name, typeExport in current.types do
+		if isResolved(current, ExportKind.Type, name) then
+			afterComparableTypes[name] = typeExport
+		end
+	end
+	local typeContext: diffTypes.TypeContext = {
+		beforeTypes = beforeComparableTypes,
+		afterTypes = afterComparableTypes,
+	}
+
 	for _, name in getSortedKeys(baseline.values) do
 		if not isComparable(baseline, current, ExportKind.Value, name) then
 			if isResolved(baseline, ExportKind.Value, name) then
@@ -114,7 +131,15 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 			local oldValue = canonicalizeGenerics(oldExport.type)
 			local newValue = canonicalizeGenerics(newExport.type)
 			local startIndex = #changes + 1
-			diffTypes.diffTypeExprs(oldValue, newValue, Variance.Covariant, ExportKind.Value, name, changes)
+			diffTypes.diffTypeExprs(
+				oldValue,
+				newValue,
+				Variance.Covariant,
+				ExportKind.Value,
+				name,
+				changes,
+				typeContext
+			)
 			stampChangeMetadata(changes, startIndex, name, oldExport.location)
 		end
 	end
@@ -167,8 +192,8 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 			local oldBody, oldGenerics = canonicalizeGenerics(oldType.type, oldType.generics)
 			local newBody, newGenerics = canonicalizeGenerics(newType.type, newType.generics)
 			local startIndex = #changes + 1
-			diffTypes.diffGenerics(oldGenerics, newGenerics, ExportKind.Type, name, changes)
-			diffTypes.diffTypeExprs(oldBody, newBody, Variance.Invariant, ExportKind.Type, name, changes)
+			diffTypes.diffGenerics(oldGenerics, newGenerics, ExportKind.Type, name, changes, typeContext)
+			diffTypes.diffTypeExprs(oldBody, newBody, Variance.Invariant, ExportKind.Type, name, changes, typeContext)
 			stampChangeMetadata(changes, startIndex, name, oldType.location)
 		end
 	end

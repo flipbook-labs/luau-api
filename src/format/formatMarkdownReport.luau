@@ -256,6 +256,16 @@ local function formatDeclarations(changes: { types.ApiChange }): string
 	return `\`\`\`luau\n{source}\n\`\`\``
 end
 
+local function formatNewExports(changes: { types.ApiChange }): string
+	local blocks: { string } = {}
+	for _, change in changes do
+		local name = getExportName(change)
+		local declaration = change.declaration or change.path
+		table.insert(blocks, `**\`{name}\`**\n\n\`\`\`luau\n{declaration}\n\`\`\``)
+	end
+	return table.concat(blocks, "\n\n")
+end
+
 local function formatDetails(summary: string, body: string, isOpen: boolean): string
 	return `<details{if isOpen then " open" else ""}>\n<summary>{summary}</summary>\n\n{body}\n\n</details>`
 end
@@ -376,18 +386,12 @@ local function formatMarkdownReport(report: types.ApiDiffReport, options: Option
 		end
 	end
 
-	-- Breaking changes are what a reviewer has to look at first. When there are any,
-	-- the new exports and compatible changes start out closed.
 	if #newExports > 0 then
-		table.insert(
-			blocks,
-			formatDetails(
-				`✨ <b>{pluralize(#newExports, "new export")}</b>`,
-				formatDeclarations(newExports),
-				not hasAnyBreaking
-			)
-		)
+		table.insert(blocks, "### ✨ New exports")
+		table.insert(blocks, formatNewExports(newExports))
 	end
+	-- Breaking changes are what a reviewer has to look at first. When there are any,
+	-- compatible changes to existing exports start out closed.
 	if #compatible > 0 then
 		table.insert(
 			blocks,
