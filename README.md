@@ -1,47 +1,122 @@
-# RepoTemplate
+# LuauApi
 
-The starting point for new flipbook-labs repositories. It holds what every repository shares: the Rokit toolchain, a Lute package manifest, `.lute/` scripts to install, lint, analyze, and check, CI and release workflows that follow the org's conventions, shared lint rules from CodeQuality, a StyLua config, a pull request template, an agent guide, and the MIT license.
+LuauApi extracts a Luau package's public API surface, doc comments, and source locations to JSON, and diffs two API snapshots to surface breaking and compatible changes. It reads your existing project configuration and type definitions.
 
-The source is a small Luau package with one function and one test, so CI has real code to check from the first commit. Replace it with your own.
+It runs as a GitHub Action on pull requests, as a compiled CLI for local runs and docs generation, and as a Luau library from `pkg.luau`.
+
+## Install
+
+As a GitHub Action:
+
+```yaml
+- uses: flipbook-labs/luau-api@v0.1.0
+```
+
+With Rokit, for the CLI:
+
+```sh
+rokit add flipbook-labs/luau-api
+```
+
+With Lute, for the Luau library, add this to `pkg.luau` and run `lute pkg install --vendor`:
+
+```luau
+["luau-api"] = {
+	rev = "v0.1.0",
+	sourceKind = "github",
+	source = "https://github.com/flipbook-labs/luau-api",
+},
+```
 
 ## Use
 
-Create the repository from this template with **Use this template** on GitHub, or with the GitHub CLI:
+Attach an `api.json` snapshot to each GitHub release so pull requests have a baseline to compare against. With Changewrite, add it to `post-draft-hook`:
 
-```sh
-gh repo create flipbook-labs/<name> --template flipbook-labs/repo-template --public --clone
+```yaml
+post-draft-hook: |
+  luau-api extract --entry src/init.luau --ref "$CHANGEWRITE_TAG" --out api.json
+  "$CHANGEWRITE_BIN" attach --tag "$CHANGEWRITE_TAG" --files api.json
 ```
 
-Then work through the checklist below. Each step is one the template can't take for you.
+Then add the GitHub Action to a pull request workflow after installing your toolchain and dependencies:
 
-## Checklist
+```yaml
+api-diff:
+  runs-on: ubuntu-latest
+  timeout-minutes: 5
+  if: github.event_name == 'pull_request'
+  permissions:
+    contents: read
+    pull-requests: write
+  steps:
+    - uses: actions/checkout@v7
 
-For every repository:
+    - uses: CompeyDev/setup-rokit@v0.2.2
+      with:
+        version: v1.2.0
 
-- [ ] Set `name` in `pkg.luau` to the PascalCase name prose uses, such as `FlipbookBatteries`, and replace `src/` with your code.
-- [ ] Replace this README with the App, Package, or Tool template from the `org/write-readme` skill. `lute run install` vendors the skills into `.lpm/agent-skills@<rev>`.
-- [ ] Replace the comment at the top of `AGENTS.md` with a paragraph on what the repository is.
-- [ ] Register the repository in [infra](https://github.com/flipbook-labs/infra)'s GitHub stack with one pull request. Add a `main` ruleset to `stacks/github/rulesets.tf` that requires the `analyze`, `changelog`, `lint`, `publish-lock`, and `test` checks. Add the repository to `flipbook_backend_app_consumers` in `stacks/github/actions.tf`, so the Release workflow can read `FLIPBOOK_BACKEND_CLIENT_ID`. If `flipbook-admins` and `flipbook-engine` should have access, add it to `engine_repositories` in `stacks/github/access.tf` and to the list in the stack's README.
-- [ ] Add a `.changes/` entry to the first pull request. The first release is `0.1.0`, whatever the entry's `bump`, because Changewrite releases an untagged version as it stands. Change the version in `pkg.luau` and `changewrite.luau` first if the repository should start somewhere else.
+    - name: Install Dependencies
+      run: lute run install
 
-For apps and CLIs:
+    - uses: flipbook-labs/luau-api@v0.1.0
+      with:
+        gate: "true"
+```
 
-- [ ] Commit `pkg.lock.luau` so builds are reproducible: delete its line from `.gitignore`.
-- [ ] Add a `.lute/build.luau` script and a `build` CI job, and attach the build to each release with Changewrite's `post-draft-hook`. [Changewrite](https://github.com/flipbook-labs/changewrite)'s own workflows do this.
+Run the CLI locally to extract API JSON for docs or compare two snapshots:
 
-For Roblox packages:
+```sh
+luau-api extract --entry src/init.luau --out docs/src/data/api.json
+luau-api diff baseline-api.json docs/src/data/api.json --gate
+```
 
-- [ ] Add Rojo and Wally to `rokit.toml`, a `wally.toml` that `changewrite.luau` mirrors the version into, and a Wally publish step to the Release workflow. [Storyteller](https://github.com/flipbook-labs/storyteller) has a working setup.
+Import the library in Luau when you want programmatic access to the extracted API or diff report:
 
-Last:
+```luau
+local LuauApi = require("@lpm/luau-api@v0.1.0")
 
-- [ ] Delete the "Finish setting up this repository" section from `AGENTS.md`. Agents read that file at the start of every session, and the section sends them here until the checklist is done.
+local surface = LuauApi.extractApiSurface(".", "src/init.luau", "main")
+local json = LuauApi.serializeJson(surface, true)
+```
 
-## Keep the template current
+## Commands
 
-The template follows the org's conventions in the `org/repo-conventions` skill. When an org-wide pass bumps toolchain pins or changes a convention in the other repositories, update the template in the same pass. Its CI runs the same `analyze`, `lint`, and `test` checks a new repository gets, so a broken scaffold fails here first.
+- `extract`: Extracts every exported value, `export type`, doc comment, category, and source location from `--entry` and writes JSON to `--out` or standard output. Reads your `.config.luau` or `.luaurc` aliases, an existing `sourcemap.json` or `--sourcemap`, and optional `--defs`, `--settings`, and `--platform` flags passed to `luau-lsp`.
+- `diff <base> <current>`: Compares two extracted API JSON snapshots, prints a Markdown report, and optionally writes `--markdown-out` and `--json-out`. Pass `--gate` to fail when breaking or unresolved value export changes lack a Changewrite entry with `bump = "major"` or `flags = { "Breaking" }`, and add `--gate-types` to fail on breaking or unresolved type exports too.
 
-The template never releases, so its pull requests skip the changelog check and add no `.changes/` entries. `lute run check` stops at that step here, so run `lute run lint`, `lute run analyze`, and `lute test` instead.
+Run `luau-api help` or `luau-api <command> --help` for every flag and option.
+
+## Action inputs
+
+| Name | Required | Description | Default |
+| --- | --- | --- | --- |
+| `base` | No | Path to the baseline API JSON file. Downloads `asset-name` from the latest GitHub release when omitted. | `""` |
+| `current` | No | Path to the current API JSON file. Extracts from `entry` when omitted. | `""` |
+| `asset-name` | No | Release asset filename to download when `base` is omitted. | `api.json` |
+| `entry` | No | Entry module path relative to the repository root, used when `current` is omitted. | `src/init.luau` |
+| `sourcemap` | No | Path to an existing Rojo sourcemap JSON file, used when `current` is omitted. | `""` |
+| `defs` | No | Path to a Luau global type definitions file, used when `current` is omitted. | `""` |
+| `settings` | No | Path to a `luau-lsp` settings JSON file, used when `current` is omitted. | `""` |
+| `platform` | No | Luau platform passed to `luau-lsp`, either `standard` or `roblox`, used when `current` is omitted. | `""` |
+| `gate` | No | Fail when breaking or unresolved value export changes lack a major or Breaking Changewrite entry. | `"false"` |
+| `gate-types` | No | Also fail the gate on breaking or unresolved type export changes. | `"false"` |
+| `changes-dir` | No | Directory containing pending Changewrite entries for the gate check. | `.changes` |
+| `comment` | No | Post or update the Markdown report as a pull request comment. | `"true"` |
+| `write-summary` | No | Write the Markdown report to the GitHub job summary. | `"true"` |
+| `json-out` | No | Path to write the JSON diff report. | `""` |
+| `github-token` | No | Token used to download release assets and post pull request comments. | `${{ github.token }}` |
+
+## Action outputs
+
+- `has_breaking_changes`: `"true"` when the diff contains breaking changes to public value exports.
+- `has_breaking_type_changes`: `"true"` when the diff contains breaking changes to public type exports.
+- `recommended_bump`: `Major`, `Minor`, `Patch`, or `None`.
+- `markdown_path`: Path to the generated Markdown report file.
+- `json_path`: Path to the generated JSON diff report file.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

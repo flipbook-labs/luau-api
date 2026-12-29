@@ -1,0 +1,64 @@
+name: Build
+
+on:
+  workflow_call:
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos
+            runner: macos-latest
+            zip_name: luau-api-macos-arm64.zip
+          - os: linux
+            runner: ubuntu-latest
+            zip_name: luau-api-linux-x86_64.zip
+          - os: windows
+            runner: windows-latest
+            binary: build/luau-api.exe
+            zip_name: luau-api-windows-x86_64.zip
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: CompeyDev/setup-rokit@b6ae4cc687c3e594f679977282191d4719daaf17 # v0.2.2
+        with:
+          version: v1.2.0
+
+      # Skip dev dependencies on build runners: they aren't needed to compile
+      # the CLI, and vendoring code-quality's transitive roblox-api-lints hits
+      # Windows MAX_PATH under Lute's store layout (code-quality#73).
+      - name: Install Dependencies
+        run: lute pkg install --vendor --exclude-dev --locked
+
+      - name: Build Binary
+        run: lute run build
+
+      - name: Smoketest
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${{ matrix.binary || 'build/luau-api' }}" --help
+
+      # Windows runners ship 7-Zip rather than zip.
+      - name: Package Binary
+        if: matrix.os != 'windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -j "${{ matrix.zip_name }}" build/luau-api
+
+      - name: Package Binary on Windows
+        if: matrix.os == 'windows'
+        working-directory: build
+        run: 7z a -tzip "../${{ matrix.zip_name }}" luau-api.exe
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.zip_name }}
+          path: ${{ matrix.zip_name }}

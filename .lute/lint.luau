@@ -3,7 +3,13 @@ local process = require("@std/process")
 
 local run = require("./lib/run")
 
-local PATHS = { "init.luau", "src", ".lute" }
+local PATHS = {
+	"init.luau",
+	"cli.luau",
+	"project.luau",
+	"src",
+	".lute",
+}
 
 CodeQuality.lint(PATHS)
 run({ "stylua", "--check", table.unpack(PATHS) })

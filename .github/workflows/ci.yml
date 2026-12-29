@@ -6,6 +6,13 @@ on:
   pull_request:
 
 jobs:
+  build:
+    # Build every supported platform on PRs. On pushes to `main` the release
+    # workflow already runs this same matrix, so we scope this to PRs to avoid
+    # duplicating the matrix build.
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/build.yml
+
   analyze:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -58,11 +65,7 @@ jobs:
         run: lute test
 
   changelog:
-    # This check skips pull requests to repo-template itself. The template never
-    # releases, so its changelog entries would never be cleared, and every new
-    # repository would start with them. In a repository created from the
-    # template, the name never matches and the check always runs.
-    if: github.event_name == 'pull_request' && github.repository != 'flipbook-labs/repo-template'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -5,6 +5,10 @@ return {
 		current = "0.1.0",
 		mirror = {
 			{ file = "pkg.luau" },
+			{ file = "README.md", pattern = '%- uses: flipbook%-labs/luau%-api@v([%d%.]+)' },
+			{ file = "README.md", pattern = 'rev = "v([%d%.]+)"' },
+			{ file = "README.md", pattern = '    %- uses: flipbook%-labs/luau%-api@v([%d%.]+)' },
+			{ file = "README.md", pattern = 'require%("@lpm/luau%-api@v([%d%.]+)"%)' },
 		},
 	},
 }

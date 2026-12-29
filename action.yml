@@ -1,0 +1,215 @@
+name: Luau API
+description: Diff a Luau package's public API against its latest release snapshot and report changes on pull requests.
+author: flipbook-labs
+
+inputs:
+  base:
+    description: Path to the baseline API JSON file. Downloads asset-name from the latest GitHub release when omitted.
+    required: false
+    default: ""
+  current:
+    description: Path to the current API JSON file. Extracts from entry when omitted.
+    required: false
+    default: ""
+  asset-name:
+    description: Release asset filename to download when base is omitted.
+    required: false
+    default: api.json
+  entry:
+    description: Entry module path relative to the repository root, used when current is omitted.
+    required: false
+    default: src/init.luau
+  sourcemap:
+    description: Path to an existing Rojo sourcemap JSON file, used when current is omitted.
+    required: false
+    default: ""
+  defs:
+    description: Path to a Luau global type definitions file, used when current is omitted.
+    required: false
+    default: ""
+  settings:
+    description: Path to a luau-lsp settings JSON file, used when current is omitted.
+    required: false
+    default: ""
+  platform:
+    description: Luau platform passed to luau-lsp (standard or roblox), used when current is omitted.
+    required: false
+    default: ""
+  gate:
+    description: Fail when breaking or unresolved value export changes lack a major or Breaking Changewrite entry.
+    required: false
+    default: "false"
+  gate-types:
+    description: Also fail the gate on breaking or unresolved type export changes.
+    required: false
+    default: "false"
+  changes-dir:
+    description: Directory containing pending Changewrite entries for the gate check.
+    required: false
+    default: .changes
+  comment:
+    description: Post or update the Markdown report as a pull request comment.
+    required: false
+    default: "true"
+  write-summary:
+    description: Write the Markdown report to the GitHub job summary.
+    required: false
+    default: "true"
+  json-out:
+    description: Path to write the JSON diff report.
+    required: false
+    default: ""
+  github-token:
+    description: Token used to download release assets and post pull request comments. Defaults to the built-in GITHUB_TOKEN.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  has_breaking_changes:
+    description: Whether the diff found breaking changes to public value exports.
+    value: ${{ steps.diff.outputs.has_breaking_changes }}
+  has_breaking_type_changes:
+    description: Whether the diff found breaking changes to public type exports.
+    value: ${{ steps.diff.outputs.has_breaking_type_changes }}
+  recommended_bump:
+    description: Recommended semver bump (Major, Minor, Patch, or None).
+    value: ${{ steps.diff.outputs.recommended_bump }}
+  markdown_path:
+    description: Path to the generated Markdown report.
+    value: ${{ steps.diff.outputs.markdown_path }}
+  json_path:
+    description: Path to the generated JSON diff report.
+    value: ${{ steps.diff.outputs.json_path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download LuauApi Binary
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/install-luau-api.sh"
+
+    - name: Diff Public API
+      id: diff
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_CURRENT: ${{ inputs.current }}
+        INPUT_ASSET_NAME: ${{ inputs.asset-name }}
+        INPUT_ENTRY: ${{ inputs.entry }}
+        INPUT_SOURCEMAP: ${{ inputs.sourcemap }}
+        INPUT_DEFS: ${{ inputs.defs }}
+        INPUT_SETTINGS: ${{ inputs.settings }}
+        INPUT_PLATFORM: ${{ inputs.platform }}
+        INPUT_GATE: ${{ inputs.gate }}
+        INPUT_GATE_TYPES: ${{ inputs.gate-types }}
+        INPUT_CHANGES_DIR: ${{ inputs.changes-dir }}
+        INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
+        INPUT_JSON_OUT: ${{ inputs.json-out }}
+        REPO: ${{ github.repository }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+
+        tmp_dir="$(mktemp -d)"
+        base_path="$INPUT_BASE"
+        current_path="$INPUT_CURRENT"
+
+        if [[ -z "$base_path" ]]; then
+          if ! gh release download --repo "$REPO" --pattern "$INPUT_ASSET_NAME" --dir "$tmp_dir"; then
+            echo "::warning::Could not download $INPUT_ASSET_NAME from the latest release of $REPO. Skipping public API diff until a release attaches a baseline snapshot."
+            echo "has_breaking_changes=false" >> "$GITHUB_OUTPUT"
+            echo "has_breaking_type_changes=false" >> "$GITHUB_OUTPUT"
+            echo "recommended_bump=None" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base_path="$tmp_dir/$INPUT_ASSET_NAME"
+        fi
+
+        if [[ -z "$current_path" ]]; then
+          if ! command -v luau-lsp >/dev/null 2>&1; then
+            echo "::error::luau-lsp is not on PATH. Install luau-lsp before running flipbook-labs/luau-api, or pass the current input."
+            exit 1
+          fi
+
+          current_path="$tmp_dir/current.json"
+          short_sha="${HEAD_SHA:0:7}"
+          extract_args=(
+            "extract"
+            "--entry" "$INPUT_ENTRY"
+            "--ref" "$short_sha"
+            "--out" "$current_path"
+          )
+          if [[ -n "$INPUT_SOURCEMAP" ]]; then
+            extract_args+=("--sourcemap" "$INPUT_SOURCEMAP")
+          fi
+          if [[ -n "$INPUT_DEFS" ]]; then
+            extract_args+=("--defs" "$INPUT_DEFS")
+          fi
+          if [[ -n "$INPUT_SETTINGS" ]]; then
+            extract_args+=("--settings" "$INPUT_SETTINGS")
+          fi
+          if [[ -n "$INPUT_PLATFORM" ]]; then
+            extract_args+=("--platform" "$INPUT_PLATFORM")
+          fi
+
+          "$LUAU_API_BIN" "${extract_args[@]}"
+        fi
+
+        markdown_path="$tmp_dir/report.md"
+        json_path="${INPUT_JSON_OUT:-$tmp_dir/report.json}"
+
+        diff_args=(
+          "diff"
+          "$base_path"
+          "$current_path"
+          "--changes-dir" "$INPUT_CHANGES_DIR"
+          "--markdown-out" "$markdown_path"
+          "--json-out" "$json_path"
+          "--run-url" "$RUN_URL"
+        )
+
+        if [[ "$INPUT_GATE" == "true" ]]; then
+          diff_args+=("--gate")
+        fi
+        if [[ "$INPUT_GATE_TYPES" == "true" ]]; then
+          diff_args+=("--gate-types")
+        fi
+
+        set +e
+        "$LUAU_API_BIN" "${diff_args[@]}"
+        status=$?
+        set -e
+
+        if [[ -f "$markdown_path" ]]; then
+          echo "markdown_path=$markdown_path" >> "$GITHUB_OUTPUT"
+          if [[ "$INPUT_WRITE_SUMMARY" == "true" ]]; then
+            cat "$markdown_path" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        fi
+
+        if [[ -f "$json_path" ]]; then
+          echo "json_path=$json_path" >> "$GITHUB_OUTPUT"
+          echo "has_breaking_changes=$(jq -r '.hasBreakingChanges' "$json_path")" >> "$GITHUB_OUTPUT"
+          echo "has_breaking_type_changes=$(jq -r '.hasBreakingTypeChanges' "$json_path")" >> "$GITHUB_OUTPUT"
+          echo "recommended_bump=$(jq -r '.recommendedBump' "$json_path")" >> "$GITHUB_OUTPUT"
+        fi
+
+        exit "$status"
+
+    - name: Comment Pull Request
+      if: >-
+        always() &&
+        inputs.comment == 'true' &&
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        steps.diff.outputs.markdown_path != ''
+      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
+      with:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        header: luau-api-diff
+        path: ${{ steps.diff.outputs.markdown_path }}
+        skip_unchanged: true

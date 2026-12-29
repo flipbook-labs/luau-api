@@ -1,5 +1,66 @@
-local greet = require("@self/greet")
+local BumpKind = require("@root/enums/BumpKind")
+local ChangeKind = require("@root/enums/ChangeKind")
+local ExportKind = require("@root/enums/ExportKind")
+local Severity = require("@root/enums/Severity")
+local TypePackTag = require("@root/enums/TypePackTag")
+local TypeTag = require("@root/enums/TypeTag")
+local Variance = require("@root/enums/Variance")
+local diffApiSurfaces = require("@root/diff/diffApiSurfaces")
+local extractApiSurface = require("@root/extract/extractApiSurface")
+local extractDocsFromSource = require("@root/extract/extractDocsFromSource")
+local extractTypesFromSource = require("@root/extract/extractTypesFromSource")
+local formatMarkdownReport = require("@root/format/formatMarkdownReport")
+local parseApiSurface = require("@root/format/parseApiSurface")
+local parseDocComment = require("@root/extract/parseDocComment")
+local serializeJson = require("@root/format/serializeJson")
+local types = require("@root/types")
 
-return {
-	greet = greet,
+export type Severity = types.Severity
+export type BumpKind = types.BumpKind
+export type ChangeKind = types.ChangeKind
+export type ExportKind = types.ExportKind
+export type TypeTag = types.TypeTag
+export type TypePackTag = types.TypePackTag
+export type Variance = types.Variance
+export type GenericParam = types.GenericParam
+export type FunctionParam = types.FunctionParam
+export type TableProperty = types.TableProperty
+export type TableIndexer = types.TableIndexer
+export type TypePackExpr = types.TypePackExpr
+export type TypeExpr = types.TypeExpr
+export type SourceLocation = types.SourceLocation
+export type DocTag = types.DocTag
+export type DocComment = types.DocComment
+export type ExtractedExportDocs = types.ExtractedExportDocs
+export type ExtractedDocs = types.ExtractedDocs
+export type ValueExport = types.ValueExport
+export type TypeExport = types.TypeExport
+export type ApiWarning = types.ApiWarning
+export type ApiSurface = types.ApiSurface
+export type ApiChange = types.ApiChange
+export type ExportRef = types.ExportRef
+export type ApiDiffReport = types.ApiDiffReport
+export type ExtractOptions = types.ExtractOptions
+export type MarkdownReportOptions = formatMarkdownReport.Options
+export type TypeofResolver = types.TypeofResolver
+export type SourceLookup = types.SourceLookup
+
+local LuauApi = {
+	BumpKind = BumpKind,
+	ChangeKind = ChangeKind,
+	ExportKind = ExportKind,
+	Severity = Severity,
+	TypePackTag = TypePackTag,
+	TypeTag = TypeTag,
+	Variance = Variance,
+	extractApiSurface = extractApiSurface,
+	extractTypesFromSource = extractTypesFromSource,
+	extractDocsFromSource = extractDocsFromSource,
+	parseApiSurface = parseApiSurface,
+	parseDocComment = parseDocComment,
+	diffApiSurfaces = diffApiSurfaces,
+	formatMarkdownReport = formatMarkdownReport,
+	serializeJson = serializeJson,
 }
+
+return table.freeze(LuauApi)
