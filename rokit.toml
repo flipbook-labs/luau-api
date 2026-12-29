@@ -1,0 +1,10 @@
+# This file lists tools managed by Rokit, a toolchain manager for Roblox projects.
+# For more information, see https://github.com/rojo-rbx/rokit
+
+# New tools can be added by running `rokit add <tool>` in a terminal.
+
+[tools]
+changewrite = "flipbook-labs/changewrite@0.17.1"
+lute = "luau-lang/lute@1.0.1-nightly.20261219"
+luau-lsp = "JohnnyMorganz/luau-lsp@1.71.0"
+stylua = "JohnnyMorganz/StyLua@2.7.0"
