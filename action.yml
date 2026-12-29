@@ -36,13 +36,13 @@ inputs:
     required: false
     default: ""
   gate:
-    description: Fail when breaking or unresolved value export changes lack a major or Breaking Changewrite entry.
+    description: Fail when breaking or unresolved public API changes lack a major or Breaking Changewrite entry.
     required: false
-    default: "false"
+    default: "true"
   gate-types:
-    description: Also fail the gate on breaking or unresolved type export changes.
+    description: Fail the gate on breaking or unresolved type export changes. Set to false to opt out of gating types.
     required: false
-    default: "false"
+    default: "true"
   changes-dir:
     description: Directory containing pending Changewrite entries for the gate check.
     required: false
@@ -109,6 +109,7 @@ runs:
         INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
         INPUT_JSON_OUT: ${{ inputs.json-out }}
         REPO: ${{ github.repository }}
+        REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
@@ -136,11 +137,10 @@ runs:
           fi
 
           current_path="$tmp_dir/current.json"
-          short_sha="${HEAD_SHA:0:7}"
           extract_args=(
             "extract"
             "--entry" "$INPUT_ENTRY"
-            "--ref" "$short_sha"
+            "--ref" "$HEAD_SHA"
             "--out" "$current_path"
           )
           if [[ -n "$INPUT_SOURCEMAP" ]]; then
@@ -169,14 +169,15 @@ runs:
           "--changes-dir" "$INPUT_CHANGES_DIR"
           "--markdown-out" "$markdown_path"
           "--json-out" "$json_path"
+          "--repo-url" "$REPO_URL"
           "--run-url" "$RUN_URL"
         )
 
         if [[ "$INPUT_GATE" == "true" ]]; then
           diff_args+=("--gate")
-        fi
-        if [[ "$INPUT_GATE_TYPES" == "true" ]]; then
-          diff_args+=("--gate-types")
+          if [[ "$INPUT_GATE_TYPES" == "false" ]]; then
+            diff_args+=("--ignore-types")
+          fi
         fi
 
         set +e

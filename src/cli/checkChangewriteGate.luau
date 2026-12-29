@@ -5,6 +5,7 @@ local ExportKind = require("@root/enums/ExportKind")
 local types = require("@root/types")
 
 export type Options = {
+	-- Defaults to true so breaking or unresolved type exports fail the gate unless opted out.
 	gateTypes: boolean?,
 }
 
@@ -64,7 +65,7 @@ local function checkChangewriteGate(
 	entries: { [string]: string },
 	options: Options?
 ): Result
-	local shouldGateTypes = if options then options.gateTypes == true else false
+	local shouldGateTypes = if options and options.gateTypes ~= nil then options.gateTypes else true
 
 	local unresolvedValues: { string } = {}
 	local unresolvedTypes: { string } = {}

@@ -28,10 +28,10 @@ parser:add("current", "positional", {
 	required = true,
 })
 parser:add("gate", "flag", {
-	help = "Exit with an error on breaking or unresolved value exports unless a Changewrite entry marks major or Breaking",
+	help = "Exit with an error on breaking or unresolved public API changes unless a Changewrite entry marks major or Breaking",
 })
-parser:add("gate-types", "flag", {
-	help = "Also fail --gate on breaking or unresolved type exports",
+parser:add("ignore-types", "flag", {
+	help = "Ignore breaking or unresolved type exports when --gate is enabled",
 })
 parser:add("changes-dir", "option", {
 	help = "Directory containing pending Changewrite entries for --gate",
@@ -42,6 +42,9 @@ parser:add("markdown-out", "option", {
 })
 parser:add("json-out", "option", {
 	help = "Write the JSON diff report to this file",
+})
+parser:add("repo-url", "option", {
+	help = "Repository URL used to link baseline source definitions and the entry module",
 })
 parser:add("run-url", "option", {
 	help = "Link to the CI run that generated the report",
@@ -74,6 +77,7 @@ local function run()
 
 	local report = diffApiSurfaces(baselineSurface, currentSurface)
 	local markdown = formatMarkdownReport(report, {
+		repoUrl = parser:get("repo-url"),
 		runUrl = parser:get("run-url"),
 	})
 	io.write(markdown)
@@ -90,7 +94,7 @@ local function run()
 
 	if parser:has("gate") then
 		local changesDir = parser:get("changes-dir") or DEFAULT_CHANGES_DIR
-		local shouldGateTypes = parser:has("gate-types")
+		local shouldGateTypes = not parser:has("ignore-types")
 		local gate = checkChangewriteGate(report, readChangewriteEntries(changesDir), {
 			gateTypes = shouldGateTypes,
 		})

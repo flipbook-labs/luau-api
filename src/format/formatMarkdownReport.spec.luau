@@ -24,9 +24,9 @@ local function makeReport(changes: { types.ApiChange }, noLongerResolved: { type
 	return {
 		schemaVersion = 1,
 		baselineRef = "v1.17.0",
-		currentRef = "abc1234",
+		currentRef = "ae7ffbd47e2e29eb61b82e439eda2058ff19591d",
 		entryModule = "src/init.luau",
-		recommendedBump = if hasBreakingChanges then BumpKind.Major else BumpKind.Minor,
+		recommendedBump = if hasBreakingChanges or hasBreakingTypeChanges then BumpKind.Major else BumpKind.Minor,
 		hasBreakingChanges = hasBreakingChanges,
 		hasBreakingTypeChanges = hasBreakingTypeChanges,
 		changes = changes,
@@ -39,6 +39,7 @@ local loadChange: types.ApiChange = {
 	exportKind = ExportKind.Value,
 	changeKind = ChangeKind.Modified,
 	severity = Severity.Breaking,
+	exportName = "load",
 	path = "load(id)",
 	message = "Changed type",
 	before = "string | number",
@@ -49,6 +50,7 @@ local newExport: types.ApiChange = {
 	exportKind = ExportKind.Type,
 	changeKind = ChangeKind.Added,
 	severity = Severity.Additive,
+	exportName = "Id",
 	path = "Id",
 	message = 'Added exported type "Id"',
 	after = "T | number",
@@ -56,26 +58,113 @@ local newExport: types.ApiChange = {
 }
 
 test.suite("formatMarkdownReport and serializeJson", function(suite)
-	suite:case("puts changes that read the same in one row and escapes pipes", function()
-		local unloadChange = table.clone(loadChange)
-		unloadChange.path = "unload(id)"
+	suite:case("renders commit SHAs raw without backticks while keeping tags backticked", function()
+		local markdown = formatMarkdownReport(makeReport({ loadChange }))
 
-		local markdown = formatMarkdownReport(makeReport({ loadChange, unloadChange }))
-
-		assert.strContains(markdown, "2 breaking changes")
 		assert.strContains(
 			markdown,
-			"| `load(id)`<br>`unload(id)` | Changed type | `string \\| number` | `Id<string>` |"
+			"Comparing ae7ffbd47e2e29eb61b82e439eda2058ff19591d with `v1.17.0`: 1 breaking change."
+		)
+		assert.eq(markdown:find("`ae7ffbd47e2e29eb61b82e439eda2058ff19591d`", 1, true), nil)
+	end)
+
+	suite:case("formats each top-level export in one row with human-readable parameter and return labels", function()
+		local returnChange: types.ApiChange = {
+			exportKind = ExportKind.Value,
+			changeKind = ChangeKind.Modified,
+			severity = Severity.Breaking,
+			exportName = "createNumberControl",
+			path = "createNumberControl()",
+			message = "Changed type",
+			before = "SliderControl",
+			after = "NumberControl",
+		}
+
+		local markdown = formatMarkdownReport(makeReport({ loadChange, returnChange }))
+
+		assert.strContains(markdown, "2 breaking changes")
+		assert.strContains(markdown, "| Export | Summary |")
+		assert.strContains(markdown, "| `load` | Parameter `id` changed from `string \\| number` to `Id<string>` |")
+		assert.strContains(
+			markdown,
+			"| `createNumberControl` | Return type changed from `SliderControl` to `NumberControl` |"
+		)
+	end)
+
+	suite:case("rolls up three or more changes on one top-level export into a single summary row", function()
+		local changes: { types.ApiChange } = {
+			{
+				exportKind = ExportKind.Type,
+				changeKind = ChangeKind.Modified,
+				severity = Severity.Breaking,
+				exportName = "Story",
+				path = "Story.controls",
+				message = "Changed from optional to required",
+			},
+			{
+				exportKind = ExportKind.Type,
+				changeKind = ChangeKind.Removed,
+				severity = Severity.Breaking,
+				exportName = "Story",
+				path = "Story.id",
+				message = 'Removed property "id"',
+			},
+			{
+				exportKind = ExportKind.Type,
+				changeKind = ChangeKind.Modified,
+				severity = Severity.Breaking,
+				exportName = "Story",
+				path = "Story.name",
+				message = "Changed type",
+				before = "string",
+				after = "number",
+			},
+			{
+				exportKind = ExportKind.Type,
+				changeKind = ChangeKind.Removed,
+				severity = Severity.Breaking,
+				exportName = "Story",
+				path = "Story.summary",
+				message = 'Removed property "summary"',
+			},
+		}
+
+		local markdown = formatMarkdownReport(makeReport(changes))
+
+		assert.strContains(markdown, "| `Story` | 4 changes (`.controls`, `.id`, `.name`, +1 more) |")
+	end)
+
+	suite:case("links only the baseline source definition and links the entry module in the footer", function()
+		local locatedChange = table.clone(loadChange)
+		locatedChange.location = {
+			file = "src/load.luau",
+			line = 18,
+		}
+
+		local markdown = formatMarkdownReport(makeReport({ locatedChange }), {
+			repoUrl = "https://github.com/flipbook-labs/storyteller/",
+			runUrl = "https://github.com/flipbook-labs/storyteller/actions/runs/99",
+		})
+
+		assert.strContains(markdown, "| Export | Summary | Previous |")
+		assert.strContains(
+			markdown,
+			"[load.luau:18](https://github.com/flipbook-labs/storyteller/blob/v1.17.0/src/load.luau#L18)"
+		)
+		assert.eq(markdown:find("blob/ae7ffbd47e2e29eb61b82e439eda2058ff19591d/src/load.luau", 1, true), nil)
+		assert.strContains(
+			markdown,
+			"The public API is every value and type that [`src/init.luau`](https://github.com/flipbook-labs/storyteller/blob/ae7ffbd47e2e29eb61b82e439eda2058ff19591d/src/init.luau) exports."
 		)
 	end)
 
 	suite:case("escapes types in a message so GitHub doesn't read them as HTML", function()
 		local change = table.clone(loadChange)
-		change.message = "Removed union member(s): Id<string>"
+		change.message = "Removed union member Id<string>"
 
 		local markdown = formatMarkdownReport(makeReport({ change }))
 
-		assert.strContains(markdown, "Removed union member(s): Id&lt;string>")
+		assert.strContains(markdown, "Parameter `id`: Removed union member Id&lt;string>")
 	end)
 
 	suite:case("shows new exports as Luau, closed only when something breaks", function()
@@ -93,6 +182,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 				exportKind = ExportKind.Value,
 				changeKind = ChangeKind.Removed,
 				severity = Severity.Breaking,
+				exportName = "load",
 				path = "load",
 				message = 'Removed value export "load"',
 				before = "() -> ()",
@@ -104,23 +194,39 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 	end)
 
 	suite:case(
-		"surfaces exports that can't be checked anymore uncollapsed near the bottom without admonitions",
+		"merges regressed and warned unchecked exports into one open section without a nested dropdown",
 		function()
-			local markdown = formatMarkdownReport(makeReport({ loadChange }, {
+			local report = makeReport({ loadChange }, {
 				{
 					exportKind = ExportKind.Value,
 					name = "render",
 				},
-			}))
+			})
+			report.warnings = {
+				{
+					exportKind = ExportKind.Value,
+					exportName = "render",
+					message = 'Skipped value export "render" because luau-lsp --annotate failed to print its type',
+				},
+			}
+
+			local markdown = formatMarkdownReport(report)
 
 			assert.eq(markdown:find("> [!CAUTION]", 1, true), nil)
 			assert.eq(markdown:find("> [!WARNING]", 1, true), nil)
-			assert.eq(markdown:find("🙈", 1, true), nil)
-			assert.strContains(markdown, "### 🔍 Exports that can't be checked anymore")
-			assert.strContains(markdown, "`render` resolved in `v1.17.0` but couldn't be resolved in `abc1234`")
+			assert.eq(markdown:find("<summary>🔍", 1, true), nil)
+			assert.strContains(markdown, "### 🔍 Unchecked exports")
+			assert.strContains(
+				markdown,
+				"`render` resolved in `v1.17.0` but couldn't be resolved in ae7ffbd47e2e29eb61b82e439eda2058ff19591d, so changes couldn't be checked."
+			)
+			assert.strContains(
+				markdown,
+				'| `render` | Skipped value export "render" because luau-lsp --annotate failed to print its type |'
+			)
 
 			local breakingAt = markdown:find("### 💥 Breaking changes", 1, true)
-			local uncheckedAt = markdown:find("### 🔍 Exports that can't be checked anymore", 1, true)
+			local uncheckedAt = markdown:find("### 🔍 Unchecked exports", 1, true)
 			assert.that(breakingAt ~= nil and uncheckedAt ~= nil and uncheckedAt > breakingAt)
 		end
 	)
@@ -131,7 +237,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 			baselineRef = "v1.17.0",
 			currentRef = "HEAD",
 			entryModule = "src/init.luau",
-			recommendedBump = BumpKind.Minor,
+			recommendedBump = BumpKind.Major,
 			hasBreakingChanges = false,
 			hasBreakingTypeChanges = true,
 			changes = {
@@ -139,8 +245,9 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 					exportKind = ExportKind.Type,
 					changeKind = ChangeKind.Modified,
 					severity = Severity.Breaking,
+					exportName = "Story",
 					path = "Story.controls",
-					message = "Property became required",
+					message = "Changed from optional to required",
 					before = "StoryControlsSchema?",
 					after = "StoryControlsSchema",
 				},
@@ -148,6 +255,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 					exportKind = ExportKind.Type,
 					changeKind = ChangeKind.Removed,
 					severity = Severity.Breaking,
+					exportName = "LegacyStory",
 					path = "LegacyStory",
 					message = 'Removed exported type "LegacyStory"',
 					before = "{ name: string }",
@@ -157,6 +265,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 					exportKind = ExportKind.Value,
 					changeKind = ChangeKind.Added,
 					severity = Severity.Additive,
+					exportName = "loadStories",
 					path = "loadStories",
 					message = "Added value export",
 					after = "(module: ModuleScript) -> ()",
@@ -180,7 +289,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.eq(markdown:find("version bump", 1, true), nil)
 		assert.strContains(markdown, "### ⚠️ Breaking type changes")
 		assert.eq(markdown:find("### 💥 Breaking changes", 1, true), nil)
-		assert.strContains(markdown, "Story.controls")
+		assert.strContains(markdown, "| `Story` | `.controls`: Changed from optional to required |")
 		assert.strContains(
 			markdown,
 			"**1 removed type export**\n\n```luau\nexport type LegacyStory = { name: string }\n```"
@@ -188,6 +297,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.strContains(markdown, "1 compatible change")
 		assert.strContains(markdown, "loadStories")
 		assert.strContains(markdown, "couldn't be compared")
+		assert.strContains(markdown, "<summary>🔍 <b>Unchecked exports (1)</b></summary>")
 		assert.strContains(markdown, "dynamicExport")
 	end)
 
@@ -196,6 +306,7 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 			exportKind = ExportKind.Type,
 			changeKind = ChangeKind.Modified,
 			severity = Severity.Breaking,
+			exportName = "BooleanControl",
 			path = "BooleanControl.type",
 			message = "Changed type",
 			before = "ControlType",
@@ -209,8 +320,8 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 		assert.eq(markdown:find("version bump", 1, true), nil)
 		assert.strContains(markdown, "### 💥 Breaking changes")
 		assert.strContains(markdown, "### ⚠️ Breaking type changes")
-		assert.strContains(markdown, "load(id)")
-		assert.strContains(markdown, "BooleanControl.type")
+		assert.strContains(markdown, "| `load` | Parameter `id` changed from `string \\| number` to `Id<string>` |")
+		assert.strContains(markdown, '| `BooleanControl` | `.type` changed from `ControlType` to `"Boolean"` |')
 		assert.strContains(markdown, "<details>\n<summary>✨ <b>1 new export</b></summary>")
 	end)
 
@@ -240,7 +351,6 @@ test.suite("formatMarkdownReport and serializeJson", function(suite)
 			ref = "HEAD",
 			values = {},
 			types = {},
-			noLongerResolved = {},
 			warnings = {},
 		}
 

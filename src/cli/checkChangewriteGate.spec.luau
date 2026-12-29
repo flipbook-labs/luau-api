@@ -24,7 +24,7 @@ local breakingTypeReport: types.ApiDiffReport = {
 	baselineRef = "v1.17.0",
 	currentRef = "HEAD",
 	entryModule = "src/init.luau",
-	recommendedBump = BumpKind.Minor,
+	recommendedBump = BumpKind.Major,
 	hasBreakingChanges = false,
 	hasBreakingTypeChanges = true,
 	changes = {},
@@ -60,15 +60,15 @@ test.suite("checkChangewriteGate", function(suite)
 		assert.eq(#result.unresolvedValues, 0)
 	end)
 
-	suite:case("allows breaking type changes without a major or breaking Changewrite entry", function()
+	suite:case("denies breaking type changes by default when no Changewrite entry marks major or breaking", function()
 		local result = checkChangewriteGate(breakingTypeReport, nonBreakingEntries)
 
-		assert.eq(result.isAllowed, true)
+		assert.eq(result.isAllowed, false)
 		assert.eq(#result.matchingEntries, 0)
 		assert.eq(#result.unresolvedValues, 0)
 	end)
 
-	suite:case("denies unresolved value exports without a major or breaking Changewrite entry", function()
+	suite:case("denies unresolved value and type exports by default", function()
 		local report: types.ApiDiffReport = {
 			schemaVersion = 1,
 			baselineRef = "v1.17.0",
@@ -95,9 +95,11 @@ test.suite("checkChangewriteGate", function(suite)
 		assert.eq(result.isAllowed, false)
 		assert.eq(#result.unresolvedValues, 1)
 		assert.eq(result.unresolvedValues[1], "StoryContainer")
+		assert.eq(#result.unresolvedTypes, 1)
+		assert.eq(result.unresolvedTypes[1], "Control")
 	end)
 
-	suite:case("allows unresolved type exports without a major or breaking Changewrite entry", function()
+	suite:case("denies unresolved type exports by default", function()
 		local report: types.ApiDiffReport = {
 			schemaVersion = 1,
 			baselineRef = "v1.17.0",
@@ -117,9 +119,9 @@ test.suite("checkChangewriteGate", function(suite)
 		}
 		local result = checkChangewriteGate(report, nonBreakingEntries)
 
-		assert.eq(result.isAllowed, true)
-		assert.eq(#result.matchingEntries, 0)
-		assert.eq(#result.unresolvedValues, 0)
+		assert.eq(result.isAllowed, false)
+		assert.eq(#result.unresolvedTypes, 1)
+		assert.eq(result.unresolvedTypes[1], "Control")
 	end)
 
 	suite:case("allows breaking changes when an entry declares bump = major", function()
@@ -139,8 +141,8 @@ return {
 		assert.eq(result.matchingEntries[1], "remove-legacy-api.luau")
 	end)
 
-	suite:case("allows breaking changes when an entry carries the breaking flag", function()
-		local result = checkChangewriteGate(breakingValueReport, {
+	suite:case("allows breaking type changes when an entry carries the breaking flag", function()
+		local result = checkChangewriteGate(breakingTypeReport, {
 			["require-controls.luau"] = [[
 return {
 	bump = "minor",
@@ -166,48 +168,40 @@ return {
 		assert.eq(#result.matchingEntries, 0)
 	end)
 
-	suite:case("denies breaking and unresolved type changes when gateTypes is enabled", function()
-		local breakingResult = checkChangewriteGate(breakingTypeReport, nonBreakingEntries, {
-			gateTypes = true,
-		})
-		assert.eq(breakingResult.isAllowed, false)
+	suite:case(
+		"allows breaking and unresolved type changes when gateTypes is opted out while still gating values",
+		function()
+			local typeResult = checkChangewriteGate(breakingTypeReport, nonBreakingEntries, {
+				gateTypes = false,
+			})
+			assert.eq(typeResult.isAllowed, true)
 
-		local unresolvedTypeReport: types.ApiDiffReport = {
-			schemaVersion = 1,
-			baselineRef = "v1.17.0",
-			currentRef = "HEAD",
-			entryModule = "src/init.luau",
-			recommendedBump = BumpKind.None,
-			hasBreakingChanges = false,
-			hasBreakingTypeChanges = false,
-			changes = {},
-			noLongerResolved = {
-				{
-					exportKind = ExportKind.Type,
-					name = "Control",
+			local unresolvedTypeReport: types.ApiDiffReport = {
+				schemaVersion = 1,
+				baselineRef = "v1.17.0",
+				currentRef = "HEAD",
+				entryModule = "src/init.luau",
+				recommendedBump = BumpKind.None,
+				hasBreakingChanges = false,
+				hasBreakingTypeChanges = false,
+				changes = {},
+				noLongerResolved = {
+					{
+						exportKind = ExportKind.Type,
+						name = "Control",
+					},
 				},
-			},
-			warnings = {},
-		}
-		local unresolvedResult = checkChangewriteGate(unresolvedTypeReport, nonBreakingEntries, {
-			gateTypes = true,
-		})
-		assert.eq(unresolvedResult.isAllowed, false)
-		assert.eq(#unresolvedResult.unresolvedTypes, 1)
-		assert.eq(unresolvedResult.unresolvedTypes[1], "Control")
+				warnings = {},
+			}
+			local unresolvedResult = checkChangewriteGate(unresolvedTypeReport, nonBreakingEntries, {
+				gateTypes = false,
+			})
+			assert.eq(unresolvedResult.isAllowed, true)
 
-		local allowedResult = checkChangewriteGate(breakingTypeReport, {
-			["change-type.luau"] = [[
-return {
-	bump = "major",
-	category = "Changes",
-	summary = "Tighten Control type.",
-}
-]],
-		}, {
-			gateTypes = true,
-		})
-		assert.eq(allowedResult.isAllowed, true)
-		assert.eq(#allowedResult.matchingEntries, 1)
-	end)
+			local valueResult = checkChangewriteGate(breakingValueReport, nonBreakingEntries, {
+				gateTypes = false,
+			})
+			assert.eq(valueResult.isAllowed, false)
+		end
+	)
 end)
