@@ -15,7 +15,7 @@ local function parseTypeText(typeText: string): types.TypeExpr
 end
 
 test.suite("formatDeclaration", function(suite)
-	suite:case("writes short types with their generics, and short values, on one line", function()
+	suite:case("writes short types, functions, and values on one line", function()
 		local generics: { types.GenericParam } = {
 			{
 				name = "T",
@@ -27,13 +27,33 @@ test.suite("formatDeclaration", function(suite)
 			formatDeclaration(ExportKind.Type, "Story", parseTypeText("{ story: T }"), generics),
 			"export type Story<T> = { story: T }"
 		)
-		assert.eq(formatDeclaration(ExportKind.Value, "render", parseTypeText("() -> ()")), "render: () -> ()")
+		assert.eq(formatDeclaration(ExportKind.Value, "render", parseTypeText("() -> ()")), "function render(): ()")
+		assert.eq(
+			formatDeclaration(ExportKind.Value, "identity", parseTypeText("<T>(value: T) -> T")),
+			"function identity<T>(value: T): T"
+		)
+		assert.eq(
+			formatDeclaration(ExportKind.Value, "collide", parseTypeText("(string, arg1: number) -> ()")),
+			"function collide(arg2: string, arg1: number): ()"
+		)
+		assert.eq(formatDeclaration(ExportKind.Value, "beta-key", parseTypeText("() -> ()")), '["beta-key"]: () -> ()')
+		assert.eq(formatDeclaration(ExportKind.Value, "VERSION", parseTypeText("string")), "VERSION: string")
 	end)
 
-	suite:case("splits a long table or union over several lines", function()
+	suite:case("splits long functions, tables, and unions over several lines", function()
+		local longFunction = parseTypeText(
+			"(story: Story, props: RenderProps, options: RenderOptions?, ...string) -> (RenderLifecycle, boolean)"
+		)
 		local longTable = parseTypeText("{ firstProperty: { nested: string }, secondProperty: string, third: number }")
 		local longUnion = parseTypeText('"FirstLongMember" | "SecondLongMember" | "ThirdLongMember"')
 
+		local renderedFunction = formatDeclaration(ExportKind.Value, "renderStory", longFunction)
+		assert.eq(
+			renderedFunction,
+			"function renderStory(\n\tstory: Story,\n\tprops: RenderProps,\n\toptions: RenderOptions?,\n\t...: string\n): (RenderLifecycle, boolean)"
+		)
+		local ok = pcall(parser.parse, `{renderedFunction}\nend`)
+		assert.eq(ok, true)
 		assert.eq(
 			formatDeclaration(ExportKind.Type, "Record", longTable),
 			"export type Record = {\n\tfirstProperty: { nested: string },\n\tsecondProperty: string,\n\tthird: number,\n}"

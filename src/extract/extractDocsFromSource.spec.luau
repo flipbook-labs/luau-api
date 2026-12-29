@@ -87,6 +87,9 @@ return {}
 		if docs.moduleDoc then
 			assert.eq(docs.moduleDoc.description, "Storyteller discovers and renders UI stories.")
 		end
+		assert.eq(#docs.categoryOrder, 2)
+		assert.eq(docs.categoryOrder[1], "Validation")
+		assert.eq(docs.categoryOrder[2], "React")
 
 		local isStorybook = docs.values.isStorybookModule
 		assert.that(isStorybook ~= nil)

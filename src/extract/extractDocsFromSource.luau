@@ -378,6 +378,7 @@ local function extractDocsFromSource(entryPath: string, lookup: types.SourceLook
 	local entryMod = getModule(entryPath)
 	if not entryMod then
 		return {
+			categoryOrder = {},
 			values = {},
 			types = {},
 		}
@@ -392,6 +393,8 @@ local function extractDocsFromSource(entryPath: string, lookup: types.SourceLook
 		end
 	end
 
+	local categoryOrder: { string } = {}
+	local seenCategories: { [string]: boolean } = {}
 	local valueDocs: { [string]: types.ExtractedExportDocs } = {}
 	if entryMod.returnExpr then
 		local returnedTable = unwrapReturnedTable(entryMod.returnExpr, entryMod.locals)
@@ -409,6 +412,11 @@ local function extractDocsFromSource(entryPath: string, lookup: types.SourceLook
 					local targetDoc, targetLoc = resolveExprDocs(entryPath, entry.value, {})
 					local finalDoc = entryDoc or targetDoc
 					local category = currentCategory or getFirstTagCategory(finalDoc)
+
+					if category and not seenCategories[category] then
+						seenCategories[category] = true
+						table.insert(categoryOrder, category)
+					end
 
 					valueDocs[entry.key.text] = {
 						doc = finalDoc,
@@ -436,6 +444,7 @@ local function extractDocsFromSource(entryPath: string, lookup: types.SourceLook
 
 	return {
 		moduleDoc = moduleDoc,
+		categoryOrder = categoryOrder,
 		values = valueDocs,
 		types = typeDocs,
 	}
