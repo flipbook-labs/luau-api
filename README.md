@@ -1,6 +1,6 @@
 # LuauApi
 
-LuauApi extracts a Luau package's public API surface, doc comments, and source locations to JSON, and diffs two API snapshots to surface breaking and compatible changes. It reads your existing project configuration, type definitions, and installed packages without invoking package managers or build tools.
+LuauApi extracts a Luau package's public API surface, doc comments, and source locations to JSON, and diffs two API snapshots to surface breaking and compatible changes. It reads your existing project configuration and type definitions.
 
 It runs as a GitHub Action on pull requests, as a compiled CLI for local runs and docs generation, and as a Luau library from `pkg.luau`.
 

@@ -1,9 +1,21 @@
+local canonicalizeGenerics = require("./canonicalizeGenerics")
 local substituteGenerics = require("./substituteGenerics")
 local types = require("@root/types")
 
-local function instantiateTypeExport(typeExport: types.TypeExport, arguments: { types.TypeExpr }?): types.TypeExpr
+--[[
+	Expands a referenced public type alias with its type arguments, then
+	normalizes any inner function generics starting from `initialDepth` so
+	expanded aliases match the surrounding generic numbering without colliding
+	with outer generic parameters.
+]]
+local function instantiateTypeExport(
+	typeExport: types.TypeExport,
+	arguments: { types.TypeExpr }?,
+	initialDepth: number?
+): types.TypeExpr
 	if #typeExport.generics == 0 then
-		return typeExport.type
+		local canonical = canonicalizeGenerics(typeExport.type, nil, initialDepth)
+		return canonical
 	end
 
 	local args = arguments or {}
@@ -21,11 +33,9 @@ local function instantiateTypeExport(typeExport: types.TypeExport, arguments: { 
 		end
 	end
 
-	if next(bindings) == nil then
-		return typeExport.type
-	end
-
-	return substituteGenerics(typeExport.type, bindings)
+	local expanded = if next(bindings) == nil then typeExport.type else substituteGenerics(typeExport.type, bindings)
+	local canonical = canonicalizeGenerics(expanded, nil, initialDepth)
+	return canonical
 end
 
 return instantiateTypeExport

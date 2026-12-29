@@ -180,10 +180,12 @@ end
 local function renameGenerics(
 	expr: types.TypeExpr,
 	generics: { types.GenericParam }?,
-	nameGeneric: NameGeneric
+	nameGeneric: NameGeneric,
+	initialDepth: number?
 ): (types.TypeExpr, { types.GenericParam })
-	local renamed, scope = declareGenerics(generics or {}, {}, 0, nameGeneric)
-	return renameType(expr, scope, 0, nameGeneric), renamed
+	local baseDepth = initialDepth or 0
+	local renamed, scope = declareGenerics(generics or {}, {}, baseDepth, nameGeneric)
+	return renameType(expr, scope, baseDepth, nameGeneric), renamed
 end
 
 return renameGenerics

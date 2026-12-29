@@ -938,4 +938,52 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		end
 		assert.eq(foundInnerBreak, true)
 	end)
+
+	suite:case("marks changing the module prefix of a generic reference as breaking", function()
+		local base = makeSurface("v1.0.0", {
+			consume = "(result: A.Result<string>) -> ()",
+		}, {})
+		local head = makeSurface("HEAD", {
+			consume = "(result: B.Result<string>) -> ()",
+		}, {})
+
+		local report = diffApiSurfaces(base, head)
+
+		assert.eq(report.hasBreakingChanges, true)
+		assert.eq(report.recommendedBump, BumpKind.Major)
+		assert.eq(report.changes[1].path, "consume(result)")
+		assert.eq(report.changes[1].severity, Severity.Breaking)
+	end)
+
+	suite:case("ignores safe inner generic renames when expanding named types on value exports", function()
+		local base = makeSurface("v1.0.0", {
+			getFactory = "() -> Factory",
+			wrap = "<A>(box: Box<A>) -> ()",
+		}, {
+			Factory = {
+				body = "{ make: <T>(x: T) -> T }",
+			},
+			Box = {
+				generics = { "T" },
+				body = "{ value: T, id: <T>(x: T) -> T }",
+			},
+		})
+		local head = makeSurface("HEAD", {
+			getFactory = "() -> Factory",
+			wrap = "<B>(box: { value: B, id: <V>(x: V) -> V }) -> ()",
+		}, {
+			Factory = {
+				body = "{ make: <U>(x: U) -> U }",
+			},
+			Box = {
+				generics = { "T" },
+				body = "{ value: T, id: <T>(x: T) -> T }",
+			},
+		})
+
+		local report = diffApiSurfaces(base, head)
+
+		assert.eq(report.hasBreakingChanges, false)
+		assert.eq(#report.changes, 0)
+	end)
 end)

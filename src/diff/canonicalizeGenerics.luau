@@ -16,11 +16,12 @@ local types = require("@root/types")
 ]]
 local function canonicalizeGenerics(
 	expr: types.TypeExpr,
-	generics: { types.GenericParam }?
+	generics: { types.GenericParam }?,
+	initialDepth: number?
 ): (types.TypeExpr, { types.GenericParam })
 	return renameGenerics(expr, generics, function(_param: types.GenericParam, depth: number, index: number): string
 		return `#{depth}.{index}`
-	end)
+	end, initialDepth)
 end
 
 return canonicalizeGenerics

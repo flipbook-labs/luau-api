@@ -5,7 +5,6 @@ local Severity = require("@root/enums/Severity")
 local TypePackTag = require("@root/enums/TypePackTag")
 local TypeTag = require("@root/enums/TypeTag")
 local Variance = require("@root/enums/Variance")
-local cli = require("@root/cli")
 local diffApiSurfaces = require("@root/diff/diffApiSurfaces")
 local extractApiSurface = require("@root/extract/extractApiSurface")
 local extractDocsFromSource = require("@root/extract/extractDocsFromSource")
@@ -62,7 +61,6 @@ local LuauApi = {
 	diffApiSurfaces = diffApiSurfaces,
 	formatMarkdownReport = formatMarkdownReport,
 	serializeJson = serializeJson,
-	cli = cli,
 }
 
 return table.freeze(LuauApi)
