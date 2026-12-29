@@ -2,10 +2,8 @@ local fs = require("@std/fs")
 local json = require("@std/json")
 local path = require("@std/path")
 local process = require("@std/process")
-local system = require("@std/system")
 
 local createTempDir = require("./createTempDir")
-local detectRojoProject = require("./detectRojoProject")
 local extractDocsFromSource = require("./extractDocsFromSource")
 local extractExportNamesFromSource = require("./extractExportNamesFromSource")
 local extractTypesFromSource = require("./extractTypesFromSource")
@@ -15,22 +13,7 @@ local probeValueExports = require("./probeValueExports")
 local readProjectAliases = require("./readProjectAliases")
 local types = require("@root/types")
 
-local GLOBAL_TYPES_URL = "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.lua"
-
-local function downloadGlobalDefs(): string
-	local defsPath = path.format(path.join(system.tmpdir(), "globalTypes.d.luau"))
-	local result = process.run({
-		"curl",
-		"-fsSL",
-		"-o",
-		defsPath,
-		GLOBAL_TYPES_URL,
-	})
-	if not result.ok then
-		error(`Failed to download globalTypes.d.luau: {result.stderr}`)
-	end
-	return defsPath
-end
+local PROBE_REPO_ALIAS = "__luau_api_repo"
 
 local function resolveModuleFile(basePath: string): string?
 	local direct = `{basePath}.luau`
@@ -68,9 +51,10 @@ local function resolveSpecifier(specifier: string, fromFile: string, aliases: { 
 	return nil
 end
 
-local function writeTempLuaurc(tmpDir: string, aliases: { [string]: string }): string
+local function writeTempLuaurc(tmpDir: string, repoDir: string, aliases: { [string]: string }): string
 	local luaurcPath = path.format(path.join(tmpDir, ".luaurc"))
 	local aliasObject: { [string]: json.Value } = table.clone(aliases) :: { [string]: json.Value }
+	aliasObject[PROBE_REPO_ALIAS] = repoDir
 
 	local content = json.serialize(
 		json.object({
@@ -83,21 +67,17 @@ local function writeTempLuaurc(tmpDir: string, aliases: { [string]: string }): s
 	return luaurcPath
 end
 
-local function generateSourcemap(repoDir: string, tmpDir: string, projectFile: string): string
-	local sourcemapPath = path.format(path.join(tmpDir, "sourcemap.json"))
-	local result = process.run({
-		"rojo",
-		"sourcemap",
-		projectFile,
-		"-o",
-		sourcemapPath,
-	}, {
-		cwd = repoDir,
-	})
-	if not result.ok then
-		error(`rojo sourcemap failed: {result.stderr}`)
+local function resolveOptionalPath(repoDir: string, filePath: string?): string?
+	if not filePath then
+		return nil
 	end
-	return sourcemapPath
+	local resolved = if path.isAbsolute(filePath)
+		then filePath
+		else path.format(path.normalize(path.join(repoDir, filePath)))
+	if not fs.exists(resolved) then
+		error(`File not found: {filePath}`)
+	end
+	return resolved
 end
 
 local function runLuauLspAnnotate(
@@ -106,7 +86,8 @@ local function runLuauLspAnnotate(
 	luaurcPath: string,
 	defsPath: string?,
 	sourcemapPath: string?,
-	isRobloxProject: boolean
+	settingsPath: string?,
+	platform: string?
 ): string
 	-- The sourcemap lists files relative to the project root, so luau-lsp has
 	-- to run from there to match them.
@@ -121,8 +102,11 @@ local function runLuauLspAnnotate(
 	if sourcemapPath then
 		table.insert(command, `--sourcemap={sourcemapPath}`)
 	end
-	if not isRobloxProject then
-		table.insert(command, "--platform=standard")
+	if settingsPath then
+		table.insert(command, `--settings={settingsPath}`)
+	end
+	if platform then
+		table.insert(command, `--platform={platform}`)
 	end
 	table.insert(command, "--annotate")
 	table.insert(command, targetFile)
@@ -159,12 +143,9 @@ local function formatPropertyAccess(name: string): string
 	return `[{string.format("%q", name)}]`
 end
 
-local function buildEntryRequireSpecifier(entryRelPath: string, hasSrcDir: boolean): string
+local function buildEntryRequireSpecifier(entryRelPath: string): string
 	local normalized = entryRelPath:gsub("^%./", ""):gsub("%.luau$", "")
-	if hasSrcDir and normalized:sub(1, 4) == "src/" then
-		return `@root/{normalized:sub(5)}`
-	end
-	return `@repo/{normalized}`
+	return `@{PROBE_REPO_ALIAS}/{normalized}`
 end
 
 local function extractApiSurface(
@@ -173,29 +154,37 @@ local function extractApiSurface(
 	refLabel: string,
 	options: types.ExtractOptions?
 ): types.ApiSurface
-	local projectFile = detectRojoProject(repoDir, if options then options.projectFile else nil)
-	local hasWally = fs.exists(path.join(repoDir, "wally.toml"))
-	local isRobloxProject = projectFile ~= nil or hasWally
-	local defsPath = if options and options.defsPath
-		then options.defsPath
-		elseif isRobloxProject then downloadGlobalDefs()
+	local resolvedRepoDir = path.format(path.resolve(repoDir))
+	local defsPath = resolveOptionalPath(resolvedRepoDir, if options then options.defsPath else nil)
+	local settingsPath = resolveOptionalPath(resolvedRepoDir, if options then options.settingsPath else nil)
+	local sourcemapPath = if options and options.sourcemapPath
+		then resolveOptionalPath(resolvedRepoDir, options.sourcemapPath)
 		else nil
+	if not sourcemapPath then
+		local defaultSourcemap = path.join(resolvedRepoDir, "sourcemap.json")
+		if fs.exists(defaultSourcemap) then
+			sourcemapPath = path.format(defaultSourcemap)
+		end
+	end
+
+	local platform = if options and options.platform
+		then options.platform
+		elseif sourcemapPath or defsPath then "roblox"
+		else "standard"
 
 	local tmpDir = createTempDir("luau-api-extract")
 
 	local ok, surfaceOrErr = pcall(function(): types.ApiSurface
-		local aliases = readProjectAliases(repoDir)
-		local luaurcPath = writeTempLuaurc(tmpDir, aliases)
-		local sourcemapPath = if projectFile then generateSourcemap(repoDir, tmpDir, projectFile) else nil
+		local aliases = readProjectAliases(resolvedRepoDir, entryRelPath)
+		local luaurcPath = writeTempLuaurc(tmpDir, resolvedRepoDir, aliases)
 
-		local entryFullPath = path.format(path.join(repoDir, entryRelPath))
+		local entryFullPath = path.format(path.join(resolvedRepoDir, entryRelPath))
 		local probePath = path.format(path.join(tmpDir, "probe.luau"))
-		local hasSrcDir = fs.exists(path.join(repoDir, "src"))
-		local requireSpecifier = buildEntryRequireSpecifier(entryRelPath, hasSrcDir)
+		local requireSpecifier = buildEntryRequireSpecifier(entryRelPath)
 		fs.writeStringToFile(probePath, `local API = require("{requireSpecifier}")\nreturn API\n`)
 
 		local annotatedEntry =
-			runLuauLspAnnotate(repoDir, probePath, luaurcPath, defsPath, sourcemapPath, isRobloxProject)
+			runLuauLspAnnotate(resolvedRepoDir, probePath, luaurcPath, defsPath, sourcemapPath, settingsPath, platform)
 		local values, valueWarnings = parseAnnotatedExports(annotatedEntry, "API")
 
 		--[[
@@ -226,12 +215,13 @@ local function extractApiSurface(
 					fs.writeStringToFile(batchProbePath, `{table.concat(lines, "\n")}\n`)
 
 					local annotatedBatch = runLuauLspAnnotate(
-						repoDir,
+						resolvedRepoDir,
 						batchProbePath,
 						luaurcPath,
 						defsPath,
 						sourcemapPath,
-						isRobloxProject
+						settingsPath,
+						platform
 					)
 					if annotatedBatch:match("%S") == nil then
 						return nil
@@ -261,8 +251,15 @@ local function extractApiSurface(
 				local shadowPath = path.format(path.join(tmpDir, `typeof_shadow_{shadowCounter}.luau`))
 				fs.writeStringToFile(shadowPath, stripTypeofExportAliases(source))
 
-				local annotatedShadow =
-					runLuauLspAnnotate(repoDir, shadowPath, luaurcPath, defsPath, sourcemapPath, isRobloxProject)
+				local annotatedShadow = runLuauLspAnnotate(
+					resolvedRepoDir,
+					shadowPath,
+					luaurcPath,
+					defsPath,
+					sourcemapPath,
+					settingsPath,
+					platform
+				)
 				cached = parseAnnotatedLocals(annotatedShadow)
 				typeofCache[modulePath] = cached
 			end
@@ -285,7 +282,7 @@ local function extractApiSurface(
 		local exportedTypes, typeWarnings = extractTypesFromSource(entryFullPath, sourceLookup)
 		local extractedDocs = extractDocsFromSource(entryFullPath, sourceLookup)
 
-		local repoPrefix = `{repoDir}/`
+		local repoPrefix = `{resolvedRepoDir}/`
 		local function normalizeLocation(location: types.SourceLocation?): types.SourceLocation?
 			if not location then
 				return nil

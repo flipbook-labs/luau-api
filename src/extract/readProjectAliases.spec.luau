@@ -35,7 +35,7 @@ local function withTempRepo(files: { [string]: string }, dirs: { string }, callb
 end
 
 test.suite("readProjectAliases", function(suite)
-	suite:case("reads aliases from .config.luau and expands relative and home paths", function()
+	suite:case("reads declared aliases from .config.luau and entry folder without inventing extra ones", function()
 		withTempRepo({
 			[".config.luau"] = [[
 return {
@@ -58,26 +58,26 @@ return {
 }
 ]],
 		}, { "src", ".lpm", "Packages" }, function(repoDir)
-			local aliases = readProjectAliases(repoDir)
+			local aliases = readProjectAliases(repoDir, "src/init.luau")
 
 			assert.eq(aliases.std, path.format(path.join(process.homedir(), ".lute/typedefs/1.0.1/std")))
 			assert.eq(aliases.lpm, path.format(path.join(repoDir, ".lpm")))
 			assert.eq(aliases["custom-lib"], path.format(path.join(repoDir, "libs/custom")))
 			assert.eq(aliases.root, path.format(path.join(repoDir, "src")))
-			assert.eq(aliases.pkg, path.format(path.join(repoDir, "Packages")))
-			assert.eq(aliases.repo, repoDir)
+			assert.eq(aliases.pkg, nil)
+			assert.eq(aliases.repo, nil)
 		end)
 	end)
 
-	suite:case("reads aliases from .luaurc and falls back to repo root when src does not exist", function()
+	suite:case("reads declared aliases from .luaurc without fabricating defaults", function()
 		withTempRepo({
 			[".luaurc"] = '{"aliases":{"shared":"./shared"}}',
 		}, {}, function(repoDir)
 			local aliases = readProjectAliases(repoDir)
 
 			assert.eq(aliases.shared, path.format(path.join(repoDir, "shared")))
-			assert.eq(aliases.root, repoDir)
-			assert.eq(aliases.repo, repoDir)
+			assert.eq(aliases.root, nil)
+			assert.eq(aliases.repo, nil)
 			assert.eq(aliases.pkg, nil)
 			assert.eq(aliases.lpm, nil)
 		end)

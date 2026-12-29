@@ -1,6 +1,6 @@
 # LuauApi
 
-LuauApi extracts a Luau package's public API surface, doc comments, and source locations, and diffs two versions to surface breaking and compatible changes. It works on Roblox packages built with Wally and Rojo as well as pure Lute packages.
+LuauApi extracts a Luau package's public API surface, doc comments, and source locations to JSON, and diffs two API snapshots to surface breaking and compatible changes. It reads your existing project configuration, type definitions, and installed packages without invoking package managers or build tools.
 
 It runs as a GitHub Action on pull requests, as a compiled CLI for local runs and docs generation, and as a Luau library from `pkg.luau`.
 
@@ -30,7 +30,15 @@ With Lute, for the Luau library, add this to `pkg.luau` and run `lute pkg instal
 
 ## Use
 
-Add the GitHub Action to a pull request workflow after checking out full git history and installing your toolchain and package dependencies:
+Attach an `api.json` snapshot to each GitHub release so pull requests have a baseline to compare against. With Changewrite, add it to `post-draft-hook`:
+
+```yaml
+post-draft-hook: |
+  luau-api extract --entry src/init.luau --ref "$CHANGEWRITE_TAG" --out api.json
+  "$CHANGEWRITE_BIN" attach --tag "$CHANGEWRITE_TAG" --files api.json
+```
+
+Then add the GitHub Action to a pull request workflow after installing your toolchain and dependencies:
 
 ```yaml
 api-diff:
@@ -42,8 +50,6 @@ api-diff:
     pull-requests: write
   steps:
     - uses: actions/checkout@v7
-      with:
-        fetch-depth: 0
 
     - uses: CompeyDev/setup-rokit@v0.2.2
       with:
@@ -57,11 +63,11 @@ api-diff:
         gate: "true"
 ```
 
-Run the CLI locally to extract API JSON for docs or diff against a release tag:
+Run the CLI locally to extract API JSON for docs or compare two snapshots:
 
 ```sh
 luau-api extract --entry src/init.luau --out docs/src/data/api.json
-luau-api diff --base v1.0.0 --entry src/init.luau --gate
+luau-api diff baseline-api.json docs/src/data/api.json --gate
 ```
 
 Import the library in Luau when you want programmatic access to the extracted API or diff report:
@@ -75,8 +81,8 @@ local json = LuauApi.serializeJson(surface, true)
 
 ## Commands
 
-- `extract`: Extracts every exported value, `export type`, doc comment, category, and source location from `--entry` and writes JSON to `--out` or standard output.
-- `diff`: Compares the working tree against `--base` or the latest git release tag, prints a Markdown report, and optionally writes `--markdown-out` and `--json-out`. Pass `--gate` to fail when breaking or unresolved value export changes lack a Changewrite entry with `bump = "major"` or `flags = { "Breaking" }`.
+- `extract`: Extracts every exported value, `export type`, doc comment, category, and source location from `--entry` and writes JSON to `--out` or standard output. Reads your `.config.luau` or `.luaurc` aliases, an existing `sourcemap.json` or `--sourcemap`, and optional `--defs`, `--settings`, and `--platform` flags passed to `luau-lsp`.
+- `diff <base> <current>`: Compares two extracted API JSON snapshots, prints a Markdown report, and optionally writes `--markdown-out` and `--json-out`. Pass `--gate` to fail when breaking or unresolved value export changes lack a Changewrite entry with `bump = "major"` or `flags = { "Breaking" }`.
 
 Run `luau-api help` or `luau-api <command> --help` for every flag and option.
 
@@ -84,15 +90,20 @@ Run `luau-api help` or `luau-api <command> --help` for every flag and option.
 
 | Name | Required | Description | Default |
 | --- | --- | --- | --- |
-| `entry` | No | Entry module path relative to the repository root. | `src/init.luau` |
-| `base` | No | Git ref to compare against. Uses the latest release tag when omitted. | `""` |
-| `project` | No | Rojo project file relative to the repository root. Auto-detected when omitted. | `""` |
+| `base` | No | Path to the baseline API JSON file. Downloads `asset-name` from the latest GitHub release when omitted. | `""` |
+| `current` | No | Path to the current API JSON file. Extracts from `entry` when omitted. | `""` |
+| `asset-name` | No | Release asset filename to download when `base` is omitted. | `api.json` |
+| `entry` | No | Entry module path relative to the repository root, used when `current` is omitted. | `src/init.luau` |
+| `sourcemap` | No | Path to an existing Rojo sourcemap JSON file, used when `current` is omitted. | `""` |
+| `defs` | No | Path to a Luau global type definitions file, used when `current` is omitted. | `""` |
+| `settings` | No | Path to a `luau-lsp` settings JSON file, used when `current` is omitted. | `""` |
+| `platform` | No | Luau platform passed to `luau-lsp`, either `standard` or `roblox`, used when `current` is omitted. | `""` |
 | `gate` | No | Fail when breaking or unresolved value export changes lack a major or Breaking Changewrite entry. | `"false"` |
 | `changes-dir` | No | Directory containing pending Changewrite entries for the gate check. | `.changes` |
 | `comment` | No | Post or update the Markdown report as a pull request comment. | `"true"` |
 | `write-summary` | No | Write the Markdown report to the GitHub job summary. | `"true"` |
 | `json-out` | No | Path to write the JSON diff report. | `""` |
-| `github-token` | No | Token used to download release binaries and post pull request comments. | `${{ github.token }}` |
+| `github-token` | No | Token used to download release assets and post pull request comments. | `${{ github.token }}` |
 
 ## Action outputs
 

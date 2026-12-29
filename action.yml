@@ -1,18 +1,38 @@
 name: Luau API
-description: Diff a Luau package's public API against its latest release and report changes on pull requests.
+description: Diff a Luau package's public API against its latest release snapshot and report changes on pull requests.
 author: flipbook-labs
 
 inputs:
-  entry:
-    description: Entry module path relative to the repository root.
-    required: false
-    default: src/init.luau
   base:
-    description: Git ref to compare against. Defaults to the latest release tag.
+    description: Path to the baseline API JSON file. Downloads asset-name from the latest GitHub release when omitted.
     required: false
     default: ""
-  project:
-    description: Rojo project file relative to the repository root. Auto-detected when omitted.
+  current:
+    description: Path to the current API JSON file. Extracts from entry when omitted.
+    required: false
+    default: ""
+  asset-name:
+    description: Release asset filename to download when base is omitted.
+    required: false
+    default: api.json
+  entry:
+    description: Entry module path relative to the repository root, used when current is omitted.
+    required: false
+    default: src/init.luau
+  sourcemap:
+    description: Path to an existing Rojo sourcemap JSON file, used when current is omitted.
+    required: false
+    default: ""
+  defs:
+    description: Path to a Luau global type definitions file, used when current is omitted.
+    required: false
+    default: ""
+  settings:
+    description: Path to a luau-lsp settings JSON file, used when current is omitted.
+    required: false
+    default: ""
+  platform:
+    description: Luau platform passed to luau-lsp (standard or roblox), used when current is omitted.
     required: false
     default: ""
   gate:
@@ -36,7 +56,7 @@ inputs:
     required: false
     default: ""
   github-token:
-    description: Token used to download release binaries and post pull request comments. Defaults to the built-in GITHUB_TOKEN.
+    description: Token used to download release assets and post pull request comments. Defaults to the built-in GITHUB_TOKEN.
     required: false
     default: ${{ github.token }}
 
@@ -71,9 +91,14 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
-        INPUT_ENTRY: ${{ inputs.entry }}
         INPUT_BASE: ${{ inputs.base }}
-        INPUT_PROJECT: ${{ inputs.project }}
+        INPUT_CURRENT: ${{ inputs.current }}
+        INPUT_ASSET_NAME: ${{ inputs.asset-name }}
+        INPUT_ENTRY: ${{ inputs.entry }}
+        INPUT_SOURCEMAP: ${{ inputs.sourcemap }}
+        INPUT_DEFS: ${{ inputs.defs }}
+        INPUT_SETTINGS: ${{ inputs.settings }}
+        INPUT_PLATFORM: ${{ inputs.platform }}
         INPUT_GATE: ${{ inputs.gate }}
         INPUT_CHANGES_DIR: ${{ inputs.changes-dir }}
         INPUT_COMMENT: ${{ inputs.comment }}
@@ -88,43 +113,76 @@ runs:
       run: |
         set -euo pipefail
 
-        if ! command -v luau-lsp >/dev/null 2>&1; then
-          echo "::error::luau-lsp is not on PATH. Install your project's toolchain before running flipbook-labs/luau-api."
-          exit 1
+        tmp_dir="$(mktemp -d)"
+        base_path="$INPUT_BASE"
+        current_path="$INPUT_CURRENT"
+
+        if [[ -z "$base_path" ]]; then
+          if ! gh release download --repo "$REPO" --pattern "$INPUT_ASSET_NAME" --dir "$tmp_dir"; then
+            echo "::warning::Could not download $INPUT_ASSET_NAME from the latest release of $REPO. Skipping public API diff until a release attaches a baseline snapshot."
+            echo "has_breaking_changes=false" >> "$GITHUB_OUTPUT"
+            echo "has_breaking_type_changes=false" >> "$GITHUB_OUTPUT"
+            echo "recommended_bump=None" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base_path="$tmp_dir/$INPUT_ASSET_NAME"
         fi
 
-        tmp_dir="$(mktemp -d)"
+        if [[ -z "$current_path" ]]; then
+          if ! command -v luau-lsp >/dev/null 2>&1; then
+            echo "::error::luau-lsp is not on PATH. Install luau-lsp before running flipbook-labs/luau-api, or pass the current input."
+            exit 1
+          fi
+
+          current_path="$tmp_dir/current.json"
+          short_sha="${HEAD_SHA:0:7}"
+          extract_args=(
+            "extract"
+            "--entry" "$INPUT_ENTRY"
+            "--ref" "$short_sha"
+            "--out" "$current_path"
+          )
+          if [[ -n "$INPUT_SOURCEMAP" ]]; then
+            extract_args+=("--sourcemap" "$INPUT_SOURCEMAP")
+          fi
+          if [[ -n "$INPUT_DEFS" ]]; then
+            extract_args+=("--defs" "$INPUT_DEFS")
+          fi
+          if [[ -n "$INPUT_SETTINGS" ]]; then
+            extract_args+=("--settings" "$INPUT_SETTINGS")
+          fi
+          if [[ -n "$INPUT_PLATFORM" ]]; then
+            extract_args+=("--platform" "$INPUT_PLATFORM")
+          fi
+
+          "$LUAU_API_BIN" "${extract_args[@]}"
+        fi
+
         markdown_path="$tmp_dir/report.md"
         json_path="${INPUT_JSON_OUT:-$tmp_dir/report.json}"
 
-        args=(
+        diff_args=(
           "diff"
-          "--entry" "$INPUT_ENTRY"
+          "$base_path"
+          "$current_path"
           "--changes-dir" "$INPUT_CHANGES_DIR"
           "--markdown-out" "$markdown_path"
           "--json-out" "$json_path"
-          "--sha" "$HEAD_SHA"
           "--run-url" "$RUN_URL"
         )
 
-        if [[ -n "$INPUT_BASE" ]]; then
-          args+=("--base" "$INPUT_BASE")
-        fi
-        if [[ -n "$INPUT_PROJECT" ]]; then
-          args+=("--project" "$INPUT_PROJECT")
-        fi
         if [[ "$INPUT_GATE" == "true" ]]; then
-          args+=("--gate")
+          diff_args+=("--gate")
         fi
         if [[ "$INPUT_COMMENT" == "true" && "$EVENT_NAME" == "pull_request" && -n "$PR_NUMBER" ]]; then
-          args+=("--repo" "$REPO" "--pr" "$PR_NUMBER")
+          diff_args+=("--repo" "$REPO" "--pr" "$PR_NUMBER")
           if [[ -n "$HEAD_REPO" ]]; then
-            args+=("--head-repo" "$HEAD_REPO")
+            diff_args+=("--head-repo" "$HEAD_REPO")
           fi
         fi
 
         set +e
-        "$LUAU_API_BIN" "${args[@]}"
+        "$LUAU_API_BIN" "${diff_args[@]}"
         status=$?
         set -e
 

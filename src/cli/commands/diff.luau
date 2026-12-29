@@ -6,37 +6,27 @@ local process = require("@std/process")
 
 local checkChangewriteGate = require("@root/ci/checkChangewriteGate")
 local diffApiSurfaces = require("@root/diff/diffApiSurfaces")
-local extractApiSurface = require("@root/extract/extractApiSurface")
-local extractRefApiSurface = require("@root/extract/extractRefApiSurface")
 local formatMarkdownReport = require("@root/format/formatMarkdownReport")
 local logger = require("@root/cli/logger")
+local parseApiSurface = require("@root/format/parseApiSurface")
 local postPullRequestComment = require("@root/ci/postPullRequestComment")
 local serializeJson = require("@root/format/serializeJson")
 local types = require("@root/cli/types")
 local writeFileWithParents = require("@root/cli/writeFileWithParents")
 
-local DEFAULT_ENTRY = "src/init.luau"
 local DEFAULT_CHANGES_DIR = ".changes"
 
 local title = "diff"
-local summary = "Compare the working tree's public API against a baseline git ref."
+local summary = "Compare two extracted API JSON files and report breaking and compatible changes."
 
 local parser = cli.parser()
-parser:add("base", "option", {
-	help = "Git ref to compare against. Defaults to the latest release tag",
+parser:add("base", "positional", {
+	help = "Path to the baseline API JSON file",
+	required = true,
 })
-parser:add("entry", "option", {
-	help = "Entry module path relative to the repository root",
-	default = DEFAULT_ENTRY,
-})
-parser:add("project", "option", {
-	help = "Rojo project file relative to the repository root",
-})
-parser:add("defs", "option", {
-	help = "Path to a Luau global definitions file for luau-lsp",
-})
-parser:add("cwd", "option", {
-	help = "Repository root directory",
+parser:add("current", "positional", {
+	help = "Path to the current API JSON file",
+	required = true,
 })
 parser:add("gate", "flag", {
 	help = "Exit with an error on breaking or unresolved value exports unless a Changewrite entry marks major or Breaking",
@@ -50,9 +40,6 @@ parser:add("markdown-out", "option", {
 })
 parser:add("json-out", "option", {
 	help = "Write the JSON diff report to this file",
-})
-parser:add("sha", "option", {
-	help = "Commit SHA to label the current ref in the report",
 })
 parser:add("run-url", "option", {
 	help = "Link to the CI run that generated the report",
@@ -71,21 +58,6 @@ parser:add("help", "flag", {
 	help = "Show this help message",
 })
 
-local function getLatestReleaseTag(repoRoot: string): string
-	local result = process.run({
-		"git",
-		"describe",
-		"--tags",
-		"--abbrev=0",
-	}, {
-		cwd = repoRoot,
-	})
-	if not result.ok then
-		error(`Could not find a release tag to compare against: {result.stderr}`)
-	end
-	return result.stdout:match("^%s*(.-)%s*$") or result.stdout
-end
-
 local function readChangewriteEntries(changesDir: string): { [string]: string }
 	local entries: { [string]: string } = {}
 	if not fs.exists(changesDir) then
@@ -101,22 +73,11 @@ local function readChangewriteEntries(changesDir: string): { [string]: string }
 end
 
 local function run()
-	local cwdOption = parser:get("cwd")
-	local repoRoot = if cwdOption then path.format(path.resolve(cwdOption)) else path.format(process.cwd())
-	local baseRef = parser:get("base") or getLatestReleaseTag(repoRoot)
-	local entryPath = parser:get("entry") or DEFAULT_ENTRY
-	local sha = parser:get("sha")
-	local currentRef = if sha then sha:sub(1, 7) else "working tree"
-	local extractOptions = {
-		projectFile = parser:get("project"),
-		defsPath = parser:get("defs"),
-	}
+	local basePath = parser:get("base") :: string
+	local currentPath = parser:get("current") :: string
 
-	logger.info(`extracting the API at {baseRef}`)
-	local baselineSurface = extractRefApiSurface(repoRoot, baseRef, entryPath, extractOptions)
-
-	logger.info("extracting the API in the working tree")
-	local currentSurface = extractApiSurface(repoRoot, entryPath, currentRef, extractOptions)
+	local baselineSurface = parseApiSurface(fs.readFileToString(basePath))
+	local currentSurface = parseApiSurface(fs.readFileToString(currentPath))
 
 	local report = diffApiSurfaces(baselineSurface, currentSurface)
 	local markdown = formatMarkdownReport(report, {
@@ -152,22 +113,19 @@ local function run()
 	end
 
 	if parser:has("gate") then
-		local changesDirOption = parser:get("changes-dir") or DEFAULT_CHANGES_DIR
-		local changesDir = if path.isAbsolute(changesDirOption)
-			then changesDirOption
-			else path.format(path.join(repoRoot, changesDirOption))
+		local changesDir = parser:get("changes-dir") or DEFAULT_CHANGES_DIR
 		local gate = checkChangewriteGate(report, readChangewriteEntries(changesDir))
 		if not gate.isAllowed then
 			if #gate.unresolvedValues > 0 then
 				logger.err(
-					`can't check these value exports, which resolved at {baseRef} but no longer do: {table.concat(
+					`can't check these value exports, which resolved at {report.baselineRef} but no longer do: {table.concat(
 						gate.unresolvedValues,
 						", "
 					)}`
 				)
 			end
 			logger.err(
-				`breaking or unresolved changes to public value exports need a {changesDirOption} entry with bump = "major" or flags = \{ "Breaking" \}`
+				`breaking or unresolved changes to public value exports need a {changesDir} entry with bump = "major" or flags = \{ "Breaking" \}`
 			)
 			process.exit(1)
 		elseif #gate.matchingEntries > 0 then

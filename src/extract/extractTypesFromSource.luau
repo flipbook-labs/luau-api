@@ -164,13 +164,13 @@ local function extractTypesFromSource(
 
 	--[[
 		A public type can be built from types the entry module doesn't export, such
-		as a `StoryPackages` defined next to `Storybook`. A change to one of those
+		as a helper table type defined next to it. A change to one of those
 		changes the public type too, so they're written out where they're used.
 		Inside a type, any name the entry module exports stays a name, since each of
 		those is compared on its own. Public types are matched by name only, so a
-		`Story` from any module counts as the public one. A prefix that names one of
-		the module's requires is dropped either way, so `types.Story` reads as
-		`Story`.
+		matching name from any module counts as the public one. A prefix that names
+		one of the module's requires is dropped either way, so `types.Entry` reads
+		as `Entry`.
 	]]
 	expandReferences = function(expr, modulePath, seen)
 		local mod = getModule(modulePath)

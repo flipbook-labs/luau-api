@@ -191,8 +191,10 @@ export type ChangewriteGateResult = {
 }
 
 export type ExtractOptions = {
-	projectFile: string?,
+	sourcemapPath: string?,
 	defsPath: string?,
+	settingsPath: string?,
+	platform: string?,
 }
 
 export type PostCommentOptions = {

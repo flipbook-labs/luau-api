@@ -116,30 +116,24 @@ local function readAliasesFromDir(dir: string, aliases: { [string]: string })
 	end
 end
 
-local function readProjectAliases(repoDir: string): { [string]: string }
+local function readProjectAliases(repoDir: string, entryRelPath: string?): { [string]: string }
 	local aliases: { [string]: string } = {}
-	readAliasesFromDir(repoDir, aliases)
+	local dirsToCheck: { string } = { repoDir }
 
-	local srcDir = path.format(path.join(repoDir, "src"))
-	if fs.exists(srcDir) then
-		readAliasesFromDir(srcDir, aliases)
+	if entryRelPath then
+		local entryDir = path.format(path.dirname(path.join(repoDir, entryRelPath)))
+		if entryDir ~= repoDir and fs.exists(entryDir) then
+			table.insert(dirsToCheck, entryDir)
+		end
+	else
+		local srcDir = path.format(path.join(repoDir, "src"))
+		if fs.exists(srcDir) then
+			table.insert(dirsToCheck, srcDir)
+		end
 	end
 
-	if not aliases.repo then
-		aliases.repo = repoDir
-	end
-	if not aliases.root then
-		aliases.root = if fs.exists(srcDir) then srcDir else repoDir
-	end
-
-	local pkgDir = path.format(path.join(repoDir, "Packages"))
-	if not aliases.pkg and fs.exists(pkgDir) then
-		aliases.pkg = pkgDir
-	end
-
-	local lpmDir = path.format(path.join(repoDir, ".lpm"))
-	if not aliases.lpm and fs.exists(lpmDir) then
-		aliases.lpm = lpmDir
+	for _, dir in dirsToCheck do
+		readAliasesFromDir(dir, aliases)
 	end
 
 	return aliases

@@ -26,11 +26,17 @@ parser:add("ref", "option", {
 	help = "Ref label stored in the extracted API JSON",
 	default = "working tree",
 })
-parser:add("project", "option", {
-	help = "Rojo project file relative to the repository root",
+parser:add("sourcemap", "option", {
+	help = "Path to an existing Rojo sourcemap JSON file",
 })
 parser:add("defs", "option", {
 	help = "Path to a Luau global definitions file for luau-lsp",
+})
+parser:add("settings", "option", {
+	help = "Path to a luau-lsp settings JSON file",
+})
+parser:add("platform", "option", {
+	help = "Luau platform passed to luau-lsp (standard or roblox)",
 })
 parser:add("cwd", "option", {
 	help = "Repository root directory",
@@ -48,8 +54,10 @@ local function run()
 
 	logger.info(`extracting public API from {entryPath}`)
 	local surface = extractApiSurface(repoRoot, entryPath, refLabel, {
-		projectFile = parser:get("project"),
+		sourcemapPath = parser:get("sourcemap"),
 		defsPath = parser:get("defs"),
+		settingsPath = parser:get("settings"),
+		platform = parser:get("platform"),
 	})
 	local jsonOutput = `{serializeJson(surface, true)}\n`
 
