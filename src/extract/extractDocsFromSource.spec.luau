@@ -220,6 +220,7 @@ local ControlTypes = require("@self/ControlTypes")
 
 export type BooleanControl = ControlTypes.BooleanControl
 export type ColourControl = ControlTypes.ColourControl
+export type SelectControl<T> = ControlTypes.SelectControl<T>
 
 return {}
 ]],
@@ -232,6 +233,9 @@ export type BooleanControl = BaseControl<boolean>
 --- Color picker control.
 export type ColorControl = BaseControl<Color3>
 export type ColourControl = ColorControl
+export type SelectControl<T> = {
+	items: { T },
+}
 
 return {}
 ]],
@@ -255,6 +259,13 @@ return {}
 		assert.that(docs.types.ColourControl.doc ~= nil)
 		if docs.types.ColourControl.doc then
 			assert.eq(docs.types.ColourControl.doc.description, "Color picker control.")
+		end
+
+		assert.that(docs.types.SelectControl ~= nil)
+		assert.that(docs.types.SelectControl.location ~= nil)
+		if docs.types.SelectControl.location then
+			assert.eq(docs.types.SelectControl.location.file, "src/ControlTypes.luau")
+			assert.eq(docs.types.SelectControl.location.line, 9)
 		end
 	end)
 end)
