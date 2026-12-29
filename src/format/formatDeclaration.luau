@@ -1,9 +1,8 @@
-local enums = require("@root/enums")
+local ExportKind = require("@root/enums/ExportKind")
+local TypeTag = require("@root/enums/TypeTag")
 local formatGenerics = require("./formatGenerics")
 local formatType = require("./formatType")
 local types = require("@root/types")
-
-local ExportKind = enums.ExportKind
 
 -- When a declaration is longer than this and its type is a table or a union, that
 -- type is split over several lines. It saves scrolling sideways in a code block.
@@ -29,7 +28,7 @@ local function formatDeclaration(
 		return line
 	end
 
-	local isUnion = exportedType.tag == enums.TypeTag.Union
+	local isUnion = exportedType.tag == TypeTag.Union
 	return `{prefix}{if isUnion then "" else " "}{formatType(exportedType, true)}`
 end
 

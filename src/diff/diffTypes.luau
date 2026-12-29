@@ -1,13 +1,11 @@
-local enums = require("@root/enums")
+local ChangeKind = require("@root/enums/ChangeKind")
+local Severity = require("@root/enums/Severity")
+local TypePackTag = require("@root/enums/TypePackTag")
+local TypeTag = require("@root/enums/TypeTag")
+local Variance = require("@root/enums/Variance")
 local formatType = require("@root/format/formatType")
 local formatTypeKey = require("@root/format/formatTypeKey")
 local types = require("@root/types")
-
-local ChangeKind = enums.ChangeKind
-local Severity = enums.Severity
-local TypePackTag = enums.TypePackTag
-local TypeTag = enums.TypeTag
-local Variance = enums.Variance
 
 local diffTypeExprs: (
 	before: types.TypeExpr,

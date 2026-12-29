@@ -1,15 +1,13 @@
 local assert = require("@std/test/assert")
 local test = require("@std/test")
 
-local enums = require("@root/enums")
+local BumpKind = require("@root/enums/BumpKind")
+local ChangeKind = require("@root/enums/ChangeKind")
+local ExportKind = require("@root/enums/ExportKind")
+local Severity = require("@root/enums/Severity")
 local formatMarkdownReport = require("./formatMarkdownReport")
 local serializeJson = require("./serializeJson")
 local types = require("@root/types")
-
-local BumpKind = enums.BumpKind
-local ChangeKind = enums.ChangeKind
-local ExportKind = enums.ExportKind
-local Severity = enums.Severity
 
 local function makeReport(changes: { types.ApiChange }, noLongerResolved: { types.ExportRef }?): types.ApiDiffReport
 	local hasBreakingChanges = false

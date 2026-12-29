@@ -1,8 +1,6 @@
-local enums = require("@root/enums")
+local TypePackTag = require("@root/enums/TypePackTag")
+local TypeTag = require("@root/enums/TypeTag")
 local types = require("@root/types")
-
-local TypePackTag = enums.TypePackTag
-local TypeTag = enums.TypeTag
 
 -- `functionGenerics` holds the generic parameters of the function types around
 -- the reference, such as `T` in `<T>(value: T) -> T`.

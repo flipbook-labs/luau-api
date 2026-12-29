@@ -1,8 +1,6 @@
-local enums = require("@root/enums")
+local TypePackTag = require("@root/enums/TypePackTag")
+local TypeTag = require("@root/enums/TypeTag")
 local types = require("@root/types")
-
-local TypePackTag = enums.TypePackTag
-local TypeTag = enums.TypeTag
 
 --[[
 	Picks the new name for a generic parameter. `depth` counts the function types

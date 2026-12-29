@@ -1,7 +1,5 @@
-local enums = require("@root/enums")
+local TypeTag = require("@root/enums/TypeTag")
 local types = require("@root/types")
-
-local TypeTag = enums.TypeTag
 
 --[[
 	luau-lsp prints `any`, `Unifiable<...>`, or `*error-type*` for a type it

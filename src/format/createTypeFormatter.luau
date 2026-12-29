@@ -1,9 +1,7 @@
-local enums = require("@root/enums")
+local TypePackTag = require("@root/enums/TypePackTag")
+local TypeTag = require("@root/enums/TypeTag")
 local formatGenerics = require("./formatGenerics")
 local types = require("@root/types")
-
-local TypePackTag = enums.TypePackTag
-local TypeTag = enums.TypeTag
 
 export type FormatType = (expr: types.TypeExpr, isMultiline: boolean?) -> string
 

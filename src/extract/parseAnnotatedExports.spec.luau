@@ -1,10 +1,8 @@
 local assert = require("@std/test/assert")
 local test = require("@std/test")
 
-local enums = require("@root/enums")
+local ExportKind = require("@root/enums/ExportKind")
 local parseAnnotatedExports = require("./parseAnnotatedExports")
-
-local ExportKind = enums.ExportKind
 
 test.suite("parseAnnotatedExports", function(suite)
 	suite:case("extracts resolved function, enum, and generic exports from luau-lsp --annotate output", function()

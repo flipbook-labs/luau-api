@@ -1,15 +1,13 @@
 local parser = require("@std/syntax/parser")
 local syntaxTypes = require("@std/syntax/types")
 
-local enums = require("@root/enums")
+local ExportKind = require("@root/enums/ExportKind")
+local TypeTag = require("@root/enums/TypeTag")
 local formatType = require("@root/format/formatType")
 local mapTypeReferences = require("@root/diff/mapTypeReferences")
 local parseTypeNode = require("./parseTypeNode")
 local substituteGenerics = require("@root/diff/substituteGenerics")
 local types = require("@root/types")
-
-local ExportKind = enums.ExportKind
-local TypeTag = enums.TypeTag
 
 type ParsedModule = {
 	requires: { [string]: string },

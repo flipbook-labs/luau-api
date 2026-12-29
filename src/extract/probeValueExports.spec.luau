@@ -1,11 +1,9 @@
 local expect = require("@std/test/assert")
 local test = require("@std/test")
 
-local enums = require("@root/enums")
+local TypeTag = require("@root/enums/TypeTag")
 local probeValueExports = require("./probeValueExports")
 local types = require("@root/types")
-
-local TypeTag = enums.TypeTag
 
 test.case("isolates failing exports with binary splitting while resolving healthy ones", function()
 	local calls = 0

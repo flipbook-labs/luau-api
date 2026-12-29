@@ -2,11 +2,9 @@ local expect = require("@std/test/assert")
 local json = require("@std/json")
 local test = require("@std/test")
 
-local enums = require("@root/enums")
+local TypePackTag = require("@root/enums/TypePackTag")
+local TypeTag = require("@root/enums/TypeTag")
 local serializeJson = require("./serializeJson")
-
-local TypePackTag = enums.TypePackTag
-local TypeTag = enums.TypeTag
 
 test.case("preserves TypePackExpr.types arrays while keeping ApiSurface.types as an object", function()
 	local serialized = serializeJson({

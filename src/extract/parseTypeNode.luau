@@ -1,12 +1,10 @@
 local printer = require("@std/syntax/printer")
 local syntaxTypes = require("@std/syntax/types")
 
-local enums = require("@root/enums")
+local TypePackTag = require("@root/enums/TypePackTag")
+local TypeTag = require("@root/enums/TypeTag")
 local formatType = require("@root/format/formatType")
 local types = require("@root/types")
-
-local TypePackTag = enums.TypePackTag
-local TypeTag = enums.TypeTag
 
 local parseTypeNode: (node: syntaxTypes.CstType) -> types.TypeExpr
 local parseTypePackNode: (node: syntaxTypes.CstTypePack) -> types.TypePackExpr

@@ -9,6 +9,7 @@ local diffApiSurfaces = require("@root/diff/diffApiSurfaces")
 local extractApiSurface = require("@root/extract/extractApiSurface")
 local extractRefApiSurface = require("@root/extract/extractRefApiSurface")
 local formatMarkdownReport = require("@root/format/formatMarkdownReport")
+local logger = require("@root/cli/logger")
 local postPullRequestComment = require("@root/ci/postPullRequestComment")
 local serializeJson = require("@root/format/serializeJson")
 local types = require("@root/cli/types")
@@ -114,10 +115,10 @@ local function run()
 		defsPath = parser:get("defs"),
 	}
 
-	io.ewrite(`[luau-api] extracting the API at {baseRef}\n`)
+	logger.info(`extracting the API at {baseRef}`)
 	local baselineSurface = extractRefApiSurface(repoRoot, baseRef, entryPath, extractOptions)
 
-	io.ewrite("[luau-api] extracting the API in the working tree\n")
+	logger.info("extracting the API in the working tree")
 	local currentSurface = extractApiSurface(repoRoot, entryPath, currentRef, extractOptions)
 
 	local report = diffApiSurfaces(baselineSurface, currentSurface)
@@ -151,9 +152,9 @@ local function run()
 		-- can't be posted. CI also writes the report to the job summary.
 		local headRepo = parser:get("head-repo")
 		if headRepo and headRepo ~= repo then
-			io.ewrite(`[luau-api] not posting the report, because the pull request comes from the fork {headRepo}\n`)
+			logger.info(`not posting the report, because the pull request comes from the fork {headRepo}`)
 		else
-			io.ewrite(`[luau-api] posting the report on {repo}#{pullRequest}\n`)
+			logger.info(`posting the report on {repo}#{pullRequest}`)
 			postPullRequestComment(repo, pullRequest, markdown)
 		end
 	end
@@ -166,19 +167,19 @@ local function run()
 		local gate = checkChangewriteGate(report, readChangewriteEntries(changesDir))
 		if not gate.isAllowed then
 			if #gate.unresolvedValues > 0 then
-				io.ewrite(
-					`[luau-api] error: can't check these value exports, which resolved at {baseRef} but no longer do: {table.concat(
+				logger.err(
+					`can't check these value exports, which resolved at {baseRef} but no longer do: {table.concat(
 						gate.unresolvedValues,
 						", "
-					)}\n`
+					)}`
 				)
 			end
-			io.ewrite(
-				`[luau-api] error: breaking or unresolved changes to public value exports need a {changesDirOption} entry with bump = "major" or flags = \{ "Breaking" \}\n`
+			logger.err(
+				`breaking or unresolved changes to public value exports need a {changesDirOption} entry with bump = "major" or flags = \{ "Breaking" \}`
 			)
 			process.exit(1)
 		elseif #gate.matchingEntries > 0 then
-			io.ewrite(`[luau-api] breaking changes are declared by {table.concat(gate.matchingEntries, ", ")}\n`)
+			logger.info(`breaking changes are declared by {table.concat(gate.matchingEntries, ", ")}`)
 		end
 	end
 end

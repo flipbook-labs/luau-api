@@ -4,6 +4,7 @@ local path = require("@std/path")
 local process = require("@std/process")
 
 local extractApiSurface = require("@root/extract/extractApiSurface")
+local logger = require("@root/cli/logger")
 local serializeJson = require("@root/format/serializeJson")
 local types = require("@root/cli/types")
 local writeFileWithParents = require("@root/cli/writeFileWithParents")
@@ -45,7 +46,7 @@ local function run()
 	local entryPath = parser:get("entry") or DEFAULT_ENTRY
 	local refLabel = parser:get("ref") or "working tree"
 
-	io.ewrite(`[luau-api] extracting public API from {entryPath}\n`)
+	logger.info(`extracting public API from {entryPath}`)
 	local surface = extractApiSurface(repoRoot, entryPath, refLabel, {
 		projectFile = parser:get("project"),
 		defsPath = parser:get("defs"),
@@ -55,7 +56,7 @@ local function run()
 	local outPath = parser:get("out")
 	if outPath then
 		writeFileWithParents(outPath, jsonOutput)
-		io.ewrite(`[luau-api] wrote API JSON to {outPath}\n`)
+		logger.info(`wrote API JSON to {outPath}`)
 	else
 		io.write(jsonOutput)
 	end

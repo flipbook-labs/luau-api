@@ -1,10 +1,8 @@
 local parser = require("@std/syntax/parser")
 local syntaxTypes = require("@std/syntax/types")
 
-local enums = require("@root/enums")
+local ExportKind = require("@root/enums/ExportKind")
 local types = require("@root/types")
-
-local ExportKind = enums.ExportKind
 
 local function hasBreakingFlag(expr: syntaxTypes.CstExpr): boolean
 	if expr.tag ~= "table" then

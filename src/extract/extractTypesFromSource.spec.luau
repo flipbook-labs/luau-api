@@ -3,13 +3,11 @@ local parser = require("@std/syntax/parser")
 local syntaxTypes = require("@std/syntax/types")
 local test = require("@std/test")
 
+local ExportKind = require("@root/enums/ExportKind")
 local diffApiSurfaces = require("@root/diff/diffApiSurfaces")
-local enums = require("@root/enums")
 local extractTypesFromSource = require("./extractTypesFromSource")
 local parseTypeNode = require("./parseTypeNode")
 local types = require("@root/types")
-
-local ExportKind = enums.ExportKind
 
 local function resolveFixtureModule(specifier: string, _fromPath: string): string?
 	if specifier == "@self/types" then

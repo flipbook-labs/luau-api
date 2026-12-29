@@ -1,12 +1,18 @@
-local enums = require("./enums")
+local BumpKind = require("@root/enums/BumpKind")
+local ChangeKind = require("@root/enums/ChangeKind")
+local ExportKind = require("@root/enums/ExportKind")
+local Severity = require("@root/enums/Severity")
+local TypePackTag = require("@root/enums/TypePackTag")
+local TypeTag = require("@root/enums/TypeTag")
+local Variance = require("@root/enums/Variance")
 
-export type Severity = enums.Severity
-export type BumpKind = enums.BumpKind
-export type ChangeKind = enums.ChangeKind
-export type ExportKind = enums.ExportKind
-export type TypeTag = enums.TypeTag
-export type TypePackTag = enums.TypePackTag
-export type Variance = enums.Variance
+export type Severity = Severity.Severity
+export type BumpKind = BumpKind.BumpKind
+export type ChangeKind = ChangeKind.ChangeKind
+export type ExportKind = ExportKind.ExportKind
+export type TypeTag = TypeTag.TypeTag
+export type TypePackTag = TypePackTag.TypePackTag
+export type Variance = Variance.Variance
 
 --[[
 	While two types are compared, each generic parameter is named after its

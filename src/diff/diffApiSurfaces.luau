@@ -1,14 +1,12 @@
+local BumpKind = require("@root/enums/BumpKind")
+local ChangeKind = require("@root/enums/ChangeKind")
+local ExportKind = require("@root/enums/ExportKind")
+local Severity = require("@root/enums/Severity")
+local Variance = require("@root/enums/Variance")
 local canonicalizeGenerics = require("./canonicalizeGenerics")
 local diffTypes = require("./diffTypes")
-local enums = require("@root/enums")
 local formatDeclaration = require("@root/format/formatDeclaration")
 local types = require("@root/types")
-
-local BumpKind = enums.BumpKind
-local ChangeKind = enums.ChangeKind
-local ExportKind = enums.ExportKind
-local Severity = enums.Severity
-local Variance = enums.Variance
 
 local function getSortedKeys<T>(map: { [string]: T }): { string }
 	local keys: { string } = {}

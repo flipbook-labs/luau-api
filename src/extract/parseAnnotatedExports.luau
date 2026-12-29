@@ -1,11 +1,9 @@
-local enums = require("@root/enums")
+local ExportKind = require("@root/enums/ExportKind")
+local TypeTag = require("@root/enums/TypeTag")
 local formatType = require("@root/format/formatType")
 local isUnresolvableType = require("./isUnresolvableType")
 local parseAnnotatedLocals = require("./parseAnnotatedLocals")
 local types = require("@root/types")
-
-local ExportKind = enums.ExportKind
-local TypeTag = enums.TypeTag
 
 local function parseAnnotatedExports(
 	annotatedSource: string,

@@ -1,9 +1,7 @@
-local enums = require("@root/enums")
+local ChangeKind = require("@root/enums/ChangeKind")
+local ExportKind = require("@root/enums/ExportKind")
+local Severity = require("@root/enums/Severity")
 local types = require("@root/types")
-
-local ChangeKind = enums.ChangeKind
-local ExportKind = enums.ExportKind
-local Severity = enums.Severity
 
 export type Options = {
 	-- The CI run that made the report, which the footer links to.

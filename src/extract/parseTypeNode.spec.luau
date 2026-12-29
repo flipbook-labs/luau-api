@@ -3,11 +3,9 @@ local parser = require("@std/syntax/parser")
 local syntaxTypes = require("@std/syntax/types")
 local test = require("@std/test")
 
-local enums = require("@root/enums")
+local TypeTag = require("@root/enums/TypeTag")
 local formatType = require("@root/format/formatType")
 local parseTypeNode = require("./parseTypeNode")
-
-local TypeTag = enums.TypeTag
 
 local function parseTypeText(typeText: string)
 	local result = parser.parse(`type T = {typeText}`)

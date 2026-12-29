@@ -3,16 +3,14 @@ local parser = require("@std/syntax/parser")
 local syntaxTypes = require("@std/syntax/types")
 local test = require("@std/test")
 
+local BumpKind = require("@root/enums/BumpKind")
+local ChangeKind = require("@root/enums/ChangeKind")
+local ExportKind = require("@root/enums/ExportKind")
+local Severity = require("@root/enums/Severity")
 local diffApiSurfaces = require("./diffApiSurfaces")
-local enums = require("@root/enums")
 local formatType = require("@root/format/formatType")
 local parseTypeNode = require("@root/extract/parseTypeNode")
 local types = require("@root/types")
-
-local BumpKind = enums.BumpKind
-local ChangeKind = enums.ChangeKind
-local ExportKind = enums.ExportKind
-local Severity = enums.Severity
 
 local function parseTypeText(typeText: string): types.TypeExpr
 	local result = parser.parse(`type T = {typeText}`)

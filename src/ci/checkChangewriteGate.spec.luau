@@ -1,12 +1,10 @@
 local assert = require("@std/test/assert")
 local test = require("@std/test")
 
+local BumpKind = require("@root/enums/BumpKind")
+local ExportKind = require("@root/enums/ExportKind")
 local checkChangewriteGate = require("./checkChangewriteGate")
-local enums = require("@root/enums")
 local types = require("@root/types")
-
-local BumpKind = enums.BumpKind
-local ExportKind = enums.ExportKind
 
 local breakingValueReport: types.ApiDiffReport = {
 	schemaVersion = 1,

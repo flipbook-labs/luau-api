@@ -1,9 +1,7 @@
-local enums = require("@root/enums")
+local ExportKind = require("@root/enums/ExportKind")
 local formatType = require("@root/format/formatType")
 local isUnresolvableType = require("./isUnresolvableType")
 local types = require("@root/types")
-
-local ExportKind = enums.ExportKind
 
 type BatchAnnotator = (names: { string }) -> { [string]: types.TypeExpr }?
 
