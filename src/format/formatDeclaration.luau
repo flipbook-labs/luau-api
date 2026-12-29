@@ -54,8 +54,25 @@ local function formatFunctionDeclaration(name: string, exportedType: types.TypeE
 	local params: { string } = {}
 
 	if exportedType.params then
-		for index, param in exportedType.params do
-			local label = param.name or `arg{index}`
+		local usedNames: { [string]: boolean } = {}
+		for _, param in exportedType.params do
+			if param.name then
+				usedNames[param.name] = true
+			end
+		end
+
+		local nextArg = 1
+		for _, param in exportedType.params do
+			local label = param.name
+			if not label then
+				while usedNames[`arg{nextArg}`] do
+					nextArg += 1
+				end
+				local generated = `arg{nextArg}`
+				usedNames[generated] = true
+				nextArg += 1
+				label = generated
+			end
 			table.insert(params, `{label}: {formatType(param.type)}`)
 		end
 	end
