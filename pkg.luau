@@ -1,10 +1,12 @@
 return {
 	package = {
-		name = "RepoTemplate",
+		name = "LuauApi",
 		version = "0.1.0",
 		files = {
 			"/init.luau",
+			"/cli.luau",
 			"/src/**",
+			"!**/*.spec.luau",
 			"/README.md",
 			"/LICENSE",
 		},

@@ -1,0 +1,151 @@
+name: Luau API
+description: Diff a Luau package's public API against its latest release and report changes on pull requests.
+author: flipbook-labs
+
+inputs:
+  entry:
+    description: Entry module path relative to the repository root.
+    required: false
+    default: src/init.luau
+  base:
+    description: Git ref to compare against. Defaults to the latest release tag.
+    required: false
+    default: ""
+  project:
+    description: Rojo project file relative to the repository root. Auto-detected when omitted.
+    required: false
+    default: ""
+  gate:
+    description: Fail when breaking or unresolved value export changes lack a major or Breaking Changewrite entry.
+    required: false
+    default: "false"
+  changes-dir:
+    description: Directory containing pending Changewrite entries for the gate check.
+    required: false
+    default: .changes
+  comment:
+    description: Post or update the Markdown report as a pull request comment.
+    required: false
+    default: "true"
+  write-summary:
+    description: Write the Markdown report to the GitHub job summary.
+    required: false
+    default: "true"
+  json-out:
+    description: Path to write the JSON diff report.
+    required: false
+    default: ""
+  ir-out:
+    description: Path to write the working tree's extracted API JSON.
+    required: false
+    default: ""
+  github-token:
+    description: Token used to post pull request comments. Defaults to the built-in GITHUB_TOKEN.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  has_breaking_changes:
+    description: Whether the diff found breaking changes to public value exports.
+    value: ${{ steps.diff.outputs.has_breaking_changes }}
+  has_breaking_type_changes:
+    description: Whether the diff found breaking changes to public type exports.
+    value: ${{ steps.diff.outputs.has_breaking_type_changes }}
+  recommended_bump:
+    description: Recommended semver bump (Major, Minor, Patch, or None).
+    value: ${{ steps.diff.outputs.recommended_bump }}
+  markdown_path:
+    description: Path to the generated Markdown report.
+    value: ${{ steps.diff.outputs.markdown_path }}
+  json_path:
+    description: Path to the generated JSON diff report.
+    value: ${{ steps.diff.outputs.json_path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Diff Public API
+      id: diff
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        INPUT_ENTRY: ${{ inputs.entry }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_PROJECT: ${{ inputs.project }}
+        INPUT_GATE: ${{ inputs.gate }}
+        INPUT_CHANGES_DIR: ${{ inputs.changes-dir }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
+        INPUT_JSON_OUT: ${{ inputs.json-out }}
+        INPUT_IR_OUT: ${{ inputs.ir-out }}
+        EVENT_NAME: ${{ github.event_name }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+
+        if ! command -v lute >/dev/null 2>&1; then
+          echo "::error::lute is not on PATH. Install your project's toolchain before running flipbook-labs/luau-api."
+          exit 1
+        fi
+        if ! command -v luau-lsp >/dev/null 2>&1; then
+          echo "::error::luau-lsp is not on PATH. Install your project's toolchain before running flipbook-labs/luau-api."
+          exit 1
+        fi
+
+        tmp_dir="$(mktemp -d)"
+        markdown_path="$tmp_dir/report.md"
+        json_path="${INPUT_JSON_OUT:-$tmp_dir/report.json}"
+
+        args=(
+          "$GITHUB_ACTION_PATH/cli.luau"
+          "diff"
+          "--entry" "$INPUT_ENTRY"
+          "--changes-dir" "$INPUT_CHANGES_DIR"
+          "--markdown-out" "$markdown_path"
+          "--json-out" "$json_path"
+          "--sha" "$HEAD_SHA"
+          "--run-url" "$RUN_URL"
+        )
+
+        if [[ -n "$INPUT_BASE" ]]; then
+          args+=("--base" "$INPUT_BASE")
+        fi
+        if [[ -n "$INPUT_PROJECT" ]]; then
+          args+=("--project" "$INPUT_PROJECT")
+        fi
+        if [[ -n "$INPUT_IR_OUT" ]]; then
+          args+=("--ir-out" "$INPUT_IR_OUT")
+        fi
+        if [[ "$INPUT_GATE" == "true" ]]; then
+          args+=("--gate")
+        fi
+        if [[ "$INPUT_COMMENT" == "true" && "$EVENT_NAME" == "pull_request" && -n "$PR_NUMBER" ]]; then
+          args+=("--repo" "$REPO" "--pr" "$PR_NUMBER")
+          if [[ -n "$HEAD_REPO" ]]; then
+            args+=("--head-repo" "$HEAD_REPO")
+          fi
+        fi
+
+        set +e
+        lute run "${args[@]}"
+        status=$?
+        set -e
+
+        if [[ "$INPUT_WRITE_SUMMARY" == "true" && -f "$markdown_path" ]]; then
+          cat "$markdown_path" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        echo "markdown_path=$markdown_path" >> "$GITHUB_OUTPUT"
+        echo "json_path=$json_path" >> "$GITHUB_OUTPUT"
+
+        if [[ -f "$json_path" ]]; then
+          echo "has_breaking_changes=$(jq -r '.hasBreakingChanges' "$json_path")" >> "$GITHUB_OUTPUT"
+          echo "has_breaking_type_changes=$(jq -r '.hasBreakingTypeChanges' "$json_path")" >> "$GITHUB_OUTPUT"
+          echo "recommended_bump=$(jq -r '.recommendedBump' "$json_path")" >> "$GITHUB_OUTPUT"
+        fi
+
+        exit "$status"
