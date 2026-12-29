@@ -30,6 +30,9 @@ parser:add("current", "positional", {
 parser:add("gate", "flag", {
 	help = "Exit with an error on breaking or unresolved value exports unless a Changewrite entry marks major or Breaking",
 })
+parser:add("gate-types", "flag", {
+	help = "Also fail --gate on breaking or unresolved type exports",
+})
 parser:add("changes-dir", "option", {
 	help = "Directory containing pending Changewrite entries for --gate",
 	default = DEFAULT_CHANGES_DIR,
@@ -87,7 +90,10 @@ local function run()
 
 	if parser:has("gate") then
 		local changesDir = parser:get("changes-dir") or DEFAULT_CHANGES_DIR
-		local gate = checkChangewriteGate(report, readChangewriteEntries(changesDir))
+		local shouldGateTypes = parser:has("gate-types")
+		local gate = checkChangewriteGate(report, readChangewriteEntries(changesDir), {
+			gateTypes = shouldGateTypes,
+		})
 		if not gate.isAllowed then
 			if #gate.unresolvedValues > 0 then
 				logger.err(
@@ -97,8 +103,17 @@ local function run()
 					)}`
 				)
 			end
+			if shouldGateTypes and #gate.unresolvedTypes > 0 then
+				logger.err(
+					`can't check these type exports, which resolved at {report.baselineRef} but no longer do: {table.concat(
+						gate.unresolvedTypes,
+						", "
+					)}`
+				)
+			end
+			local scopeLabel = if shouldGateTypes then "public exports" else "public value exports"
 			logger.err(
-				`breaking or unresolved changes to public value exports need a {changesDir} entry with bump = "major" or flags = \{ "Breaking" \}`
+				`breaking or unresolved changes to {scopeLabel} need a {changesDir} entry with bump = "major" or flags = \{ "Breaking" \}`
 			)
 			process.exit(1)
 		elseif #gate.matchingEntries > 0 then

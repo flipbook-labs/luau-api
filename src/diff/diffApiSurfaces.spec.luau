@@ -745,21 +745,29 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 	end)
 
 	suite:case(
-		"records a non-breaking change when removing a fixed callback return matching the variadic tail",
+		"records a compatible change when removing a fixed callback return matching the variadic tail",
 		function()
 			local base = makeSurface("v1.17.0", {
 				subscribe = "(callback: () -> (number, ...number)) -> ()",
+				optionalSubscribe = "(callback: () -> (number?, ...number)) -> ()",
 			}, {})
 			local head = makeSurface("HEAD", {
 				subscribe = "(callback: () -> ...number) -> ()",
+				optionalSubscribe = "(callback: () -> ...number) -> ()",
 			}, {})
 
 			local report = diffApiSurfaces(base, head)
 
 			assert.eq(report.hasBreakingChanges, false)
-			assert.eq(report.recommendedBump, BumpKind.Patch)
-			assert.eq(#report.changes, 1)
-			assert.eq(report.changes[1].severity, Severity.NonBreaking)
+			assert.eq(report.recommendedBump, BumpKind.Minor)
+
+			local byPath: { [string]: types.ApiChange } = {}
+			for _, change in report.changes do
+				byPath[change.path] = change
+			end
+
+			assert.eq(byPath["subscribe(callback)()#1"].severity, Severity.Additive)
+			assert.eq(byPath["optionalSubscribe(callback)()"].severity, Severity.NonBreaking)
 		end
 	)
 
@@ -823,5 +831,111 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 
 		assert.eq(byPath["values()#1"].severity, Severity.Breaking)
 		assert.eq(byPath["mixed()#1"].severity, Severity.NonBreaking)
+	end)
+
+	suite:case("marks a newly required callback return ahead of a variadic tail as breaking", function()
+		local base = makeSurface("v1.0.0", {
+			subscribe = "(callback: () -> ...number) -> ()",
+			optionalSubscribe = "(callback: () -> ...number) -> ()",
+		}, {})
+		local head = makeSurface("HEAD", {
+			subscribe = "(callback: () -> (number, ...number)) -> ()",
+			optionalSubscribe = "(callback: () -> (number?, ...number)) -> ()",
+		}, {})
+
+		local report = diffApiSurfaces(base, head)
+
+		assert.eq(report.hasBreakingChanges, true)
+		assert.eq(report.recommendedBump, BumpKind.Major)
+
+		local byPath: { [string]: types.ApiChange } = {}
+		for _, change in report.changes do
+			byPath[change.path] = change
+		end
+
+		assert.eq(byPath["subscribe(callback)()#1"].severity, Severity.Breaking)
+		assert.eq(byPath["optionalSubscribe(callback)()#1"].severity, Severity.NonBreaking)
+	end)
+
+	suite:case("propagates breaking changes inside named parameter types to value exports", function()
+		local base = makeSurface("v1.0.0", {
+			handle = "(payload: Payload) -> ()",
+			getPayload = "() -> Payload",
+		}, {
+			Payload = {
+				body = "{ a: string }",
+			},
+		})
+		local head = makeSurface("HEAD", {
+			handle = "(payload: Payload) -> ()",
+			getPayload = "() -> Payload",
+		}, {
+			Payload = {
+				body = "{ a: string, b: number }",
+			},
+		})
+
+		local report = diffApiSurfaces(base, head)
+
+		assert.eq(report.hasBreakingChanges, true)
+		assert.eq(report.recommendedBump, BumpKind.Major)
+
+		local valueChanges: { [string]: types.ApiChange } = {}
+		for _, change in report.changes do
+			if change.exportKind == ExportKind.Value then
+				valueChanges[change.path] = change
+			end
+		end
+
+		assert.that(valueChanges["handle(payload).b"] ~= nil)
+		assert.eq(valueChanges["handle(payload).b"].severity, Severity.Breaking)
+		assert.that(valueChanges["getPayload().b"] ~= nil)
+		assert.eq(valueChanges["getPayload().b"].severity, Severity.Additive)
+	end)
+
+	suite:case("expands nested, generic, and recursive named types on value exports without looping", function()
+		local base = makeSurface("v1.0.0", {
+			send = "(box: Box<Inner>) -> ()",
+			walk = "(tree: Tree) -> ()",
+		}, {
+			Inner = {
+				body = "{ id: string }",
+			},
+			Box = {
+				generics = { "T" },
+				body = "{ item: T }",
+			},
+			Tree = {
+				body = "{ value: number, children: { Tree } }",
+			},
+		})
+		local head = makeSurface("HEAD", {
+			send = "(box: Box<Inner>) -> ()",
+			walk = "(tree: Tree) -> ()",
+		}, {
+			Inner = {
+				body = "{ id: string, requiredFlag: boolean }",
+			},
+			Box = {
+				generics = { "T" },
+				body = "{ item: T }",
+			},
+			Tree = {
+				body = "{ value: number, children: { Tree } }",
+			},
+		})
+
+		local report = diffApiSurfaces(base, head)
+
+		assert.eq(report.hasBreakingChanges, true)
+		assert.eq(report.recommendedBump, BumpKind.Major)
+
+		local foundInnerBreak = false
+		for _, change in report.changes do
+			if change.exportKind == ExportKind.Value and change.path == "send(box).item.requiredFlag" then
+				foundInnerBreak = change.severity == Severity.Breaking
+			end
+		end
+		assert.eq(foundInnerBreak, true)
 	end)
 end)

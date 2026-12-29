@@ -74,6 +74,23 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 	local changes: { types.ApiChange } = {}
 	local noLongerResolved: { types.ExportRef } = {}
 
+	local beforeComparableTypes: { [string]: types.TypeExport } = {}
+	for name, typeExport in baseline.types do
+		if isResolved(baseline, ExportKind.Type, name) then
+			beforeComparableTypes[name] = typeExport
+		end
+	end
+	local afterComparableTypes: { [string]: types.TypeExport } = {}
+	for name, typeExport in current.types do
+		if isResolved(current, ExportKind.Type, name) then
+			afterComparableTypes[name] = typeExport
+		end
+	end
+	local valueTypeContext: diffTypes.TypeContext = {
+		beforeTypes = beforeComparableTypes,
+		afterTypes = afterComparableTypes,
+	}
+
 	for _, name in getSortedKeys(baseline.values) do
 		if not isComparable(baseline, current, ExportKind.Value, name) then
 			if isResolved(baseline, ExportKind.Value, name) then
@@ -99,7 +116,15 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 		else
 			local oldValue = canonicalizeGenerics(oldExport.type)
 			local newValue = canonicalizeGenerics(newExport.type)
-			diffTypes.diffTypeExprs(oldValue, newValue, Variance.Covariant, ExportKind.Value, name, changes)
+			diffTypes.diffTypeExprs(
+				oldValue,
+				newValue,
+				Variance.Covariant,
+				ExportKind.Value,
+				name,
+				changes,
+				valueTypeContext
+			)
 		end
 	end
 

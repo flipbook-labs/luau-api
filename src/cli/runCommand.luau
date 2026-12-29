@@ -1,7 +1,7 @@
 local process = require("@std/process")
 local richterm = require("@lpm/batteries@v1.0.1-nightly.20261219/richterm")
 
-local helpText = require("@root/cli/helpText")
+local printHelpText = require("@root/cli/helpText/printHelpText")
 local types = require("@root/cli/types")
 
 -- Parse a command's args, then run it. Handles `--help` and parse errors
@@ -11,7 +11,7 @@ local function runCommand(command: types.Command, args: { string })
 		local ok, err = pcall(command.parser.parse, command.parser, args)
 
 		if command.parser:has("help") then
-			helpText.print(command.parser, {
+			printHelpText(command.parser, {
 				title = command.title,
 				summary = command.summary,
 			})
@@ -23,7 +23,7 @@ local function runCommand(command: types.Command, args: { string })
 			local message = errText:match(":%d+: (.+)$") or errText
 			print(richterm.red(`Error: {message}`))
 			print()
-			helpText.print(command.parser, {
+			printHelpText(command.parser, {
 				title = command.title,
 				summary = command.summary,
 			})

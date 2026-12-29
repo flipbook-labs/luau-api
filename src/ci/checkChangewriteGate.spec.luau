@@ -165,4 +165,49 @@ return {
 		assert.eq(result.isAllowed, false)
 		assert.eq(#result.matchingEntries, 0)
 	end)
+
+	suite:case("denies breaking and unresolved type changes when gateTypes is enabled", function()
+		local breakingResult = checkChangewriteGate(breakingTypeReport, nonBreakingEntries, {
+			gateTypes = true,
+		})
+		assert.eq(breakingResult.isAllowed, false)
+
+		local unresolvedTypeReport: types.ApiDiffReport = {
+			schemaVersion = 1,
+			baselineRef = "v1.17.0",
+			currentRef = "HEAD",
+			entryModule = "src/init.luau",
+			recommendedBump = BumpKind.None,
+			hasBreakingChanges = false,
+			hasBreakingTypeChanges = false,
+			changes = {},
+			noLongerResolved = {
+				{
+					exportKind = ExportKind.Type,
+					name = "Control",
+				},
+			},
+			warnings = {},
+		}
+		local unresolvedResult = checkChangewriteGate(unresolvedTypeReport, nonBreakingEntries, {
+			gateTypes = true,
+		})
+		assert.eq(unresolvedResult.isAllowed, false)
+		assert.eq(#unresolvedResult.unresolvedTypes, 1)
+		assert.eq(unresolvedResult.unresolvedTypes[1], "Control")
+
+		local allowedResult = checkChangewriteGate(breakingTypeReport, {
+			["change-type.luau"] = [[
+return {
+	bump = "major",
+	category = "Changes",
+	summary = "Tighten Control type.",
+}
+]],
+		}, {
+			gateTypes = true,
+		})
+		assert.eq(allowedResult.isAllowed, true)
+		assert.eq(#allowedResult.matchingEntries, 1)
+	end)
 end)

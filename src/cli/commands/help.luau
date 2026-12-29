@@ -1,13 +1,13 @@
 local diffCommand = require("@root/cli/commands/diff")
 local extractCommand = require("@root/cli/commands/extract")
-local helpText = require("@root/cli/helpText")
+local printRootHelpText = require("@root/cli/helpText/printRootHelpText")
 local types = require("@root/cli/types")
 
 local title = "help"
 local summary = "Show this help message."
 
 local function run()
-	helpText.printRoot({
+	printRootHelpText({
 		title = "luau-api",
 		summary = "Extract public Luau APIs, doc comments, and breaking-change diffs.",
 		commands = {

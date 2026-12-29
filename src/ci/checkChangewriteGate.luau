@@ -50,21 +50,33 @@ end
 
 local function checkChangewriteGate(
 	report: types.ApiDiffReport,
-	entries: { [string]: string }
+	entries: { [string]: string },
+	options: types.ChangewriteGateOptions?
 ): types.ChangewriteGateResult
+	local shouldGateTypes = if options then options.gateTypes == true else false
+
 	local unresolvedValues: { string } = {}
+	local unresolvedTypes: { string } = {}
 	for _, export in report.noLongerResolved do
 		if export.exportKind == ExportKind.Value then
 			table.insert(unresolvedValues, export.name)
+		elseif export.exportKind == ExportKind.Type then
+			table.insert(unresolvedTypes, export.name)
 		end
 	end
 	table.sort(unresolvedValues)
+	table.sort(unresolvedTypes)
 
-	if not report.hasBreakingChanges and #unresolvedValues == 0 then
+	local needsBreakingEntry = report.hasBreakingChanges
+		or #unresolvedValues > 0
+		or (shouldGateTypes and (report.hasBreakingTypeChanges or #unresolvedTypes > 0))
+
+	if not needsBreakingEntry then
 		return {
 			isAllowed = true,
 			matchingEntries = {},
 			unresolvedValues = unresolvedValues,
+			unresolvedTypes = unresolvedTypes,
 		}
 	end
 
@@ -80,6 +92,7 @@ local function checkChangewriteGate(
 		isAllowed = #matching > 0,
 		matchingEntries = matching,
 		unresolvedValues = unresolvedValues,
+		unresolvedTypes = unresolvedTypes,
 	}
 end
 

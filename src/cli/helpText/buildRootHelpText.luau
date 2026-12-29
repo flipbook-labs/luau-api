@@ -10,7 +10,7 @@ export type RootConfig = {
 	footer: string?,
 }
 
-local function buildRoot(config: RootConfig): string
+local function buildRootHelpText(config: RootConfig): string
 	local lines: { string } = {
 		config.title,
 		config.summary,
@@ -32,11 +32,4 @@ local function buildRoot(config: RootConfig): string
 	return table.concat(lines, "\n")
 end
 
-local function printRoot(config: RootConfig)
-	print(buildRoot(config))
-end
-
-return {
-	buildRoot = buildRoot,
-	printRoot = printRoot,
-}
+return buildRootHelpText

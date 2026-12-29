@@ -39,6 +39,10 @@ inputs:
     description: Fail when breaking or unresolved value export changes lack a major or Breaking Changewrite entry.
     required: false
     default: "false"
+  gate-types:
+    description: Also fail the gate on breaking or unresolved type export changes.
+    required: false
+    default: "false"
   changes-dir:
     description: Directory containing pending Changewrite entries for the gate check.
     required: false
@@ -100,6 +104,7 @@ runs:
         INPUT_SETTINGS: ${{ inputs.settings }}
         INPUT_PLATFORM: ${{ inputs.platform }}
         INPUT_GATE: ${{ inputs.gate }}
+        INPUT_GATE_TYPES: ${{ inputs.gate-types }}
         INPUT_CHANGES_DIR: ${{ inputs.changes-dir }}
         INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
         INPUT_JSON_OUT: ${{ inputs.json-out }}
@@ -169,6 +174,9 @@ runs:
 
         if [[ "$INPUT_GATE" == "true" ]]; then
           diff_args+=("--gate")
+        fi
+        if [[ "$INPUT_GATE_TYPES" == "true" ]]; then
+          diff_args+=("--gate-types")
         fi
 
         set +e
