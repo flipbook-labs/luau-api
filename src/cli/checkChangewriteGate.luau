@@ -1,18 +1,12 @@
 local parser = require("@std/syntax/parser")
 local syntaxTypes = require("@std/syntax/types")
 
-local ExportKind = require("@root/enums/ExportKind")
 local types = require("@root/types")
-
-export type Options = {
-	gateTypes: boolean?,
-}
 
 export type Result = {
 	isAllowed: boolean,
 	matchingEntries: { string },
-	unresolvedValues: { string },
-	unresolvedTypes: { string },
+	unresolvedExports: { string },
 }
 
 local function hasBreakingFlag(expr: syntaxTypes.CstExpr): boolean
@@ -59,35 +53,22 @@ local function isBreakingEntry(source: string): boolean
 	return false
 end
 
-local function checkChangewriteGate(
-	report: types.ApiDiffReport,
-	entries: { [string]: string },
-	options: Options?
-): Result
-	local shouldGateTypes = if options then options.gateTypes == true else false
-
-	local unresolvedValues: { string } = {}
-	local unresolvedTypes: { string } = {}
+local function checkChangewriteGate(report: types.ApiDiffReport, entries: { [string]: string }): Result
+	local unresolvedExports: { string } = {}
+	local seenUnresolved: { [string]: boolean } = {}
 	for _, export in report.noLongerResolved do
-		if export.exportKind == ExportKind.Value then
-			table.insert(unresolvedValues, export.name)
-		elseif export.exportKind == ExportKind.Type then
-			table.insert(unresolvedTypes, export.name)
+		if not seenUnresolved[export.name] then
+			seenUnresolved[export.name] = true
+			table.insert(unresolvedExports, export.name)
 		end
 	end
-	table.sort(unresolvedValues)
-	table.sort(unresolvedTypes)
+	table.sort(unresolvedExports)
 
-	local needsBreakingEntry = report.hasBreakingChanges
-		or #unresolvedValues > 0
-		or (shouldGateTypes and (report.hasBreakingTypeChanges or #unresolvedTypes > 0))
-
-	if not needsBreakingEntry then
+	if not report.hasBreakingChanges and #unresolvedExports == 0 then
 		return {
 			isAllowed = true,
 			matchingEntries = {},
-			unresolvedValues = unresolvedValues,
-			unresolvedTypes = unresolvedTypes,
+			unresolvedExports = unresolvedExports,
 		}
 	end
 
@@ -102,8 +83,7 @@ local function checkChangewriteGate(
 	return {
 		isAllowed = #matching > 0,
 		matchingEntries = matching,
-		unresolvedValues = unresolvedValues,
-		unresolvedTypes = unresolvedTypes,
+		unresolvedExports = unresolvedExports,
 	}
 end
 

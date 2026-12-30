@@ -59,8 +59,6 @@ api-diff:
       run: lute run install
 
     - uses: flipbook-labs/luau-api@v0.1.1
-      with:
-        gate: "true"
 ```
 
 Run the CLI locally to extract API JSON for docs or compare two snapshots:
@@ -82,7 +80,7 @@ local json = LuauApi.serializeJson(surface, true)
 ## Commands
 
 - `extract`: Extracts every exported value, `export type`, doc comment, category, and source location from `--entry` and writes JSON to `--out` or standard output. Reads your `.config.luau` or `.luaurc` aliases, an existing `sourcemap.json` or `--sourcemap`, and optional `--defs`, `--settings`, and `--platform` flags passed to `luau-lsp`.
-- `diff <base> <current>`: Compares two extracted API JSON snapshots, prints a Markdown report, and optionally writes `--markdown-out` and `--json-out`. Pass `--gate` to fail when breaking or unresolved value export changes lack a Changewrite entry with `bump = "major"` or `flags = { "Breaking" }`, and add `--gate-types` to fail on breaking or unresolved type exports too.
+- `diff <base> <current>`: Compares two extracted API JSON snapshots, prints a Markdown report, and optionally writes `--markdown-out` and `--json-out`. Pass `--repo-url` to link baseline source definitions and the entry module, and `--gate` to fail when breaking or unresolved public API changes lack a Changewrite entry with `bump = "major"` or `flags = { "Breaking" }`.
 
 Run `luau-api help` or `luau-api <command> --help` for every flag and option.
 
@@ -98,8 +96,7 @@ Run `luau-api help` or `luau-api <command> --help` for every flag and option.
 | `defs` | No | Path to a Luau global type definitions file, used when `current` is omitted. | `""` |
 | `settings` | No | Path to a `luau-lsp` settings JSON file, used when `current` is omitted. | `""` |
 | `platform` | No | Luau platform passed to `luau-lsp`, either `standard` or `roblox`, used when `current` is omitted. | `""` |
-| `gate` | No | Fail when breaking or unresolved value export changes lack a major or Breaking Changewrite entry. | `"false"` |
-| `gate-types` | No | Also fail the gate on breaking or unresolved type export changes. | `"false"` |
+| `gate` | No | Fail when breaking or unresolved public API changes lack a major or Breaking Changewrite entry. | `"true"` |
 | `changes-dir` | No | Directory containing pending Changewrite entries for the gate check. | `.changes` |
 | `comment` | No | Post or update the Markdown report as a pull request comment. | `"true"` |
 | `write-summary` | No | Write the Markdown report to the GitHub job summary. | `"true"` |
@@ -108,8 +105,7 @@ Run `luau-api help` or `luau-api <command> --help` for every flag and option.
 
 ## Action outputs
 
-- `has_breaking_changes`: `"true"` when the diff contains breaking changes to public value exports.
-- `has_breaking_type_changes`: `"true"` when the diff contains breaking changes to public type exports.
+- `has_breaking_changes`: `"true"` when the diff contains breaking changes to the public API.
 - `recommended_bump`: `Major`, `Minor`, `Patch`, or `None`.
 - `markdown_path`: Path to the generated Markdown report file.
 - `json_path`: Path to the generated JSON diff report file.

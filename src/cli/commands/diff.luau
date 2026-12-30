@@ -28,10 +28,7 @@ parser:add("current", "positional", {
 	required = true,
 })
 parser:add("gate", "flag", {
-	help = "Exit with an error on breaking or unresolved value exports unless a Changewrite entry marks major or Breaking",
-})
-parser:add("gate-types", "flag", {
-	help = "Also fail --gate on breaking or unresolved type exports",
+	help = "Exit with an error on breaking or unresolved public API changes unless a Changewrite entry marks major or Breaking",
 })
 parser:add("changes-dir", "option", {
 	help = "Directory containing pending Changewrite entries for --gate",
@@ -42,6 +39,9 @@ parser:add("markdown-out", "option", {
 })
 parser:add("json-out", "option", {
 	help = "Write the JSON diff report to this file",
+})
+parser:add("repo-url", "option", {
+	help = "Repository URL used to link baseline source definitions and the entry module",
 })
 parser:add("run-url", "option", {
 	help = "Link to the CI run that generated the report",
@@ -74,6 +74,7 @@ local function run()
 
 	local report = diffApiSurfaces(baselineSurface, currentSurface)
 	local markdown = formatMarkdownReport(report, {
+		repoUrl = parser:get("repo-url"),
 		runUrl = parser:get("run-url"),
 	})
 	io.write(markdown)
@@ -90,30 +91,18 @@ local function run()
 
 	if parser:has("gate") then
 		local changesDir = parser:get("changes-dir") or DEFAULT_CHANGES_DIR
-		local shouldGateTypes = parser:has("gate-types")
-		local gate = checkChangewriteGate(report, readChangewriteEntries(changesDir), {
-			gateTypes = shouldGateTypes,
-		})
+		local gate = checkChangewriteGate(report, readChangewriteEntries(changesDir))
 		if not gate.isAllowed then
-			if #gate.unresolvedValues > 0 then
+			if #gate.unresolvedExports > 0 then
 				logger.err(
-					`can't check these value exports, which resolved at {report.baselineRef} but no longer do: {table.concat(
-						gate.unresolvedValues,
+					`can't check these exports, which resolved at {report.baselineRef} but no longer do: {table.concat(
+						gate.unresolvedExports,
 						", "
 					)}`
 				)
 			end
-			if shouldGateTypes and #gate.unresolvedTypes > 0 then
-				logger.err(
-					`can't check these type exports, which resolved at {report.baselineRef} but no longer do: {table.concat(
-						gate.unresolvedTypes,
-						", "
-					)}`
-				)
-			end
-			local scopeLabel = if shouldGateTypes then "public exports" else "public value exports"
 			logger.err(
-				`breaking or unresolved changes to {scopeLabel} need a {changesDir} entry with bump = "major" or flags = \{ "Breaking" \}`
+				`breaking or unresolved changes to public exports need a {changesDir} entry with bump = "major" or flags = \{ "Breaking" \}`
 			)
 			process.exit(1)
 		elseif #gate.matchingEntries > 0 then

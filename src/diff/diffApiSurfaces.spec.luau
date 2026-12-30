@@ -80,7 +80,6 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 
 		assert.eq(report.recommendedBump, BumpKind.None)
 		assert.eq(report.hasBreakingChanges, false)
-		assert.eq(report.hasBreakingTypeChanges, false)
 		assert.eq(#report.changes, 0)
 	end)
 
@@ -99,7 +98,6 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 
 		assert.eq(report.recommendedBump, BumpKind.Major)
 		assert.eq(report.hasBreakingChanges, true)
-		assert.eq(report.hasBreakingTypeChanges, true)
 		assert.eq(#report.changes, 2)
 		for _, change in report.changes do
 			assert.eq(change.severity, Severity.Breaking)
@@ -107,7 +105,7 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		end
 	end)
 
-	suite:case("recommends a minor bump without a breaking value flag when only exported types break", function()
+	suite:case("marks breaking exported type changes as breaking with a major bump", function()
 		local base = makeSurface("v1.17.0", {
 			render = "(container: Instance) -> ()",
 		}, {
@@ -119,11 +117,11 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 
 		local report = diffApiSurfaces(base, head)
 
-		assert.eq(report.recommendedBump, BumpKind.Minor)
-		assert.eq(report.hasBreakingChanges, false)
-		assert.eq(report.hasBreakingTypeChanges, true)
+		assert.eq(report.recommendedBump, BumpKind.Major)
+		assert.eq(report.hasBreakingChanges, true)
 		assert.eq(#report.changes, 1)
 		assert.eq(report.changes[1].exportKind, ExportKind.Type)
+		assert.eq(report.changes[1].exportName, "StoryRenderer")
 		assert.eq(report.changes[1].severity, Severity.Breaking)
 		assert.eq(report.changes[1].changeKind, ChangeKind.Removed)
 	end)
@@ -175,9 +173,8 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		assert.eq(additiveReport.changes[1].severity, Severity.Additive)
 
 		local breakingReport = diffApiSurfaces(base, breakingHead)
-		assert.eq(breakingReport.recommendedBump, BumpKind.Minor)
-		assert.eq(breakingReport.hasBreakingChanges, false)
-		assert.eq(breakingReport.hasBreakingTypeChanges, true)
+		assert.eq(breakingReport.recommendedBump, BumpKind.Major)
+		assert.eq(breakingReport.hasBreakingChanges, true)
 		assert.eq(#breakingReport.changes, 1)
 		assert.eq(breakingReport.changes[1].path, "Story.id")
 		assert.eq(breakingReport.changes[1].severity, Severity.Breaking)
@@ -204,16 +201,14 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		})
 
 		local requiredReport = diffApiSurfaces(base, madeRequired)
-		assert.eq(requiredReport.recommendedBump, BumpKind.Minor)
-		assert.eq(requiredReport.hasBreakingChanges, false)
-		assert.eq(requiredReport.hasBreakingTypeChanges, true)
+		assert.eq(requiredReport.recommendedBump, BumpKind.Major)
+		assert.eq(requiredReport.hasBreakingChanges, true)
 		assert.eq(requiredReport.changes[1].path, "Story.controls")
 		assert.eq(requiredReport.changes[1].severity, Severity.Breaking)
 
 		local optionalReport = diffApiSurfaces(base, madeOptional)
-		assert.eq(optionalReport.recommendedBump, BumpKind.Minor)
-		assert.eq(optionalReport.hasBreakingChanges, false)
-		assert.eq(optionalReport.hasBreakingTypeChanges, true)
+		assert.eq(optionalReport.recommendedBump, BumpKind.Major)
+		assert.eq(optionalReport.hasBreakingChanges, true)
 		assert.eq(optionalReport.changes[1].path, "Story.name")
 		assert.eq(optionalReport.changes[1].severity, Severity.Breaking)
 	end)
@@ -296,9 +291,8 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		assert.eq(addReport.hasBreakingChanges, false)
 
 		local removeReport = diffApiSurfaces(base, removedVariant)
-		assert.eq(removeReport.recommendedBump, BumpKind.Minor)
-		assert.eq(removeReport.hasBreakingChanges, false)
-		assert.eq(removeReport.hasBreakingTypeChanges, true)
+		assert.eq(removeReport.recommendedBump, BumpKind.Major)
+		assert.eq(removeReport.hasBreakingChanges, true)
 		assert.eq(removeReport.changes[1].severity, Severity.Breaking)
 	end)
 
@@ -317,9 +311,8 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		})
 
 		local report = diffApiSurfaces(base, addedRequiredGeneric)
-		assert.eq(report.recommendedBump, BumpKind.Minor)
-		assert.eq(report.hasBreakingChanges, false)
-		assert.eq(report.hasBreakingTypeChanges, true)
+		assert.eq(report.recommendedBump, BumpKind.Major)
+		assert.eq(report.hasBreakingChanges, true)
 		assert.eq(report.changes[1].severity, Severity.Breaking)
 	end)
 
@@ -517,17 +510,15 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		local changed = diffApiSurfaces(makeBox("string"), makeBox("number"))
 		local added = diffApiSurfaces(makeBox(nil), makeBox("string"))
 
-		assert.eq(removed.recommendedBump, BumpKind.Minor)
-		assert.eq(removed.hasBreakingChanges, false)
-		assert.eq(removed.hasBreakingTypeChanges, true)
+		assert.eq(removed.recommendedBump, BumpKind.Major)
+		assert.eq(removed.hasBreakingChanges, true)
 		assert.eq(removed.changes[1].path, "Box<T>")
 		assert.eq(removed.changes[1].severity, Severity.Breaking)
-		assert.eq(changed.recommendedBump, BumpKind.Minor)
-		assert.eq(changed.hasBreakingChanges, false)
-		assert.eq(changed.hasBreakingTypeChanges, true)
+		assert.eq(changed.recommendedBump, BumpKind.Major)
+		assert.eq(changed.hasBreakingChanges, true)
 		assert.eq(changed.changes[1].severity, Severity.Breaking)
 		assert.eq(added.recommendedBump, BumpKind.Minor)
-		assert.eq(added.hasBreakingTypeChanges, false)
+		assert.eq(added.hasBreakingChanges, false)
 		assert.eq(added.changes[1].severity, Severity.Additive)
 	end)
 
@@ -606,8 +597,7 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 
 		local report = diffApiSurfaces(base, head)
 
-		assert.eq(report.hasBreakingChanges, false)
-		assert.eq(report.hasBreakingTypeChanges, true)
+		assert.eq(report.hasBreakingChanges, true)
 		assert.eq(report.changes[1].severity, Severity.Breaking)
 		assert.eq(report.changes[1].before, "T")
 		assert.eq(report.changes[1].after, "U")
@@ -706,9 +696,8 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 
 		local report = diffApiSurfaces(base, head)
 
-		assert.eq(report.recommendedBump, BumpKind.Minor)
-		assert.eq(report.hasBreakingChanges, false)
-		assert.eq(report.hasBreakingTypeChanges, true)
+		assert.eq(report.recommendedBump, BumpKind.Major)
+		assert.eq(report.hasBreakingChanges, true)
 		assert.eq(#report.changes, 2)
 		assert.eq(report.changes[1].severity, Severity.Breaking)
 		assert.eq(report.changes[2].severity, Severity.Breaking)
@@ -857,7 +846,7 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		assert.eq(byPath["optionalSubscribe(callback)()#1"].severity, Severity.NonBreaking)
 	end)
 
-	suite:case("propagates breaking changes inside named parameter types to value exports", function()
+	suite:case("reports named exported type changes once instead of expanding into value exports", function()
 		local base = makeSurface("v1.0.0", {
 			handle = "(payload: Payload) -> ()",
 			getPayload = "() -> Payload",
@@ -877,66 +866,84 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 
 		local report = diffApiSurfaces(base, head)
 
-		assert.eq(report.hasBreakingChanges, true)
 		assert.eq(report.recommendedBump, BumpKind.Major)
-
-		local valueChanges: { [string]: types.ApiChange } = {}
-		for _, change in report.changes do
-			if change.exportKind == ExportKind.Value then
-				valueChanges[change.path] = change
-			end
-		end
-
-		assert.that(valueChanges["handle(payload).b"] ~= nil)
-		assert.eq(valueChanges["handle(payload).b"].severity, Severity.Breaking)
-		assert.that(valueChanges["getPayload().b"] ~= nil)
-		assert.eq(valueChanges["getPayload().b"].severity, Severity.Additive)
+		assert.eq(report.hasBreakingChanges, true)
+		assert.eq(#report.changes, 1)
+		assert.eq(report.changes[1].exportKind, ExportKind.Type)
+		assert.eq(report.changes[1].exportName, "Payload")
+		assert.eq(report.changes[1].path, "Payload.b")
+		assert.eq(report.changes[1].severity, Severity.Breaking)
 	end)
 
-	suite:case("expands nested, generic, and recursive named types on value exports without looping", function()
+	suite:case("attaches top-level exportName and baseline source location to diff changes", function()
 		local base = makeSurface("v1.0.0", {
-			send = "(box: Box<Inner>) -> ()",
-			walk = "(tree: Tree) -> ()",
+			render = "(container: Instance) -> string",
+			removed = "() -> ()",
 		}, {
-			Inner = {
-				body = "{ id: string }",
-			},
-			Box = {
-				generics = { "T" },
-				body = "{ item: T }",
-			},
-			Tree = {
-				body = "{ value: number, children: { Tree } }",
+			Control = {
+				body = "{ default: string }",
 			},
 		})
+		base.values.render.location = {
+			file = "src/render.luau",
+			line = 14,
+		}
+		base.values.removed.location = {
+			file = "src/legacy.luau",
+			line = 3,
+		}
+		base.types.Control.location = {
+			file = "src/types.luau",
+			line = 42,
+		}
+
 		local head = makeSurface("HEAD", {
-			send = "(box: Box<Inner>) -> ()",
-			walk = "(tree: Tree) -> ()",
+			render = "(container: Instance) -> number",
+			added = "() -> ()",
 		}, {
-			Inner = {
-				body = "{ id: string, requiredFlag: boolean }",
+			Control = {
+				body = "{ default: number }",
 			},
-			Box = {
-				generics = { "T" },
-				body = "{ item: T }",
+		})
+		head.values.added.location = {
+			file = "src/added.luau",
+			line = 9,
+		}
+
+		local report = diffApiSurfaces(base, head)
+		local byExport: { [string]: types.ApiChange } = {}
+		for _, change in report.changes do
+			assert.that(change.exportName ~= nil)
+			byExport[change.exportName :: string] = change
+		end
+
+		assert.eq((byExport.render.location :: types.SourceLocation).file, "src/render.luau")
+		assert.eq((byExport.render.location :: types.SourceLocation).line, 14)
+		assert.eq((byExport.removed.location :: types.SourceLocation).file, "src/legacy.luau")
+		assert.eq((byExport.removed.location :: types.SourceLocation).line, 3)
+		assert.eq((byExport.Control.location :: types.SourceLocation).file, "src/types.luau")
+		assert.eq((byExport.Control.location :: types.SourceLocation).line, 42)
+		assert.eq((byExport.added.location :: types.SourceLocation).file, "src/added.luau")
+		assert.eq((byExport.added.location :: types.SourceLocation).line, 9)
+	end)
+
+	suite:case("summarizes large union removals instead of listing every removed member", function()
+		local base = makeSurface("v1.0.0", {}, {
+			ControlKind = {
+				body = '"Boolean" | "Check" | "Color" | "Date" | "Number" | "String"',
 			},
-			Tree = {
-				body = "{ value: number, children: { Tree } }",
+		})
+		local head = makeSurface("HEAD", {}, {
+			ControlKind = {
+				body = '"Boolean"',
 			},
 		})
 
 		local report = diffApiSurfaces(base, head)
 
-		assert.eq(report.hasBreakingChanges, true)
-		assert.eq(report.recommendedBump, BumpKind.Major)
-
-		local foundInnerBreak = false
-		for _, change in report.changes do
-			if change.exportKind == ExportKind.Value and change.path == "send(box).item.requiredFlag" then
-				foundInnerBreak = change.severity == Severity.Breaking
-			end
-		end
-		assert.eq(foundInnerBreak, true)
+		assert.eq(#report.changes, 1)
+		assert.eq(report.changes[1].severity, Severity.Breaking)
+		assert.eq(report.changes[1].message, "Removed 5 union members")
 	end)
 
 	suite:case("marks changing the module prefix of a generic reference as breaking", function()
@@ -955,35 +962,201 @@ test.suite("diffApiSurfaces practical semver rules", function(suite)
 		assert.eq(report.changes[1].severity, Severity.Breaking)
 	end)
 
-	suite:case("ignores safe inner generic renames when expanding named types on value exports", function()
-		local base = makeSurface("v1.0.0", {
-			getFactory = "() -> Factory",
-			wrap = "<A>(box: Box<A>) -> ()",
+	suite:case("ignores alias renames when the underlying types are structurally identical", function()
+		local base = makeSurface("v1.19.0", {
+			schedule = "(priority: StoryModuleRequestPriority?) -> ()",
+			createNumberControl = "() -> SliderControl",
 		}, {
-			Factory = {
-				body = "{ make: <T>(x: T) -> T }",
+			StoryModuleRequestPriority = {
+				body = '"Background" | "Interactive"',
 			},
-			Box = {
-				generics = { "T" },
-				body = "{ value: T, id: <T>(x: T) -> T }",
+			StoryRequest = {
+				body = "{ priority: StoryModuleRequestPriority?, storyModule: ModuleScript }",
+			},
+			SliderControl = {
+				body = '{ type: "Slider" }',
+			},
+			NumberControl = {
+				body = '{ type: "Number" }',
 			},
 		})
 		local head = makeSurface("HEAD", {
-			getFactory = "() -> Factory",
-			wrap = "<B>(box: { value: B, id: <V>(x: V) -> V }) -> ()",
+			schedule = "(priority: RequestPriority?) -> ()",
+			createNumberControl = "() -> NumberControl",
 		}, {
-			Factory = {
-				body = "{ make: <U>(x: U) -> U }",
+			StoryModuleRequestPriority = {
+				body = '"Background" | "Interactive"',
+			},
+			RequestPriority = {
+				body = '"Interactive" | "Background"',
+			},
+			StoryRequest = {
+				body = "{ priority: RequestPriority?, storyModule: ModuleScript }",
+			},
+			SliderControl = {
+				body = '{ type: "Slider" }',
+			},
+			NumberControl = {
+				body = '{ type: "Number" }',
+			},
+		})
+
+		local report = diffApiSurfaces(base, head)
+
+		local byExport: { [string]: types.ApiChange } = {}
+		for _, change in report.changes do
+			byExport[change.exportName :: string] = change
+		end
+
+		assert.eq(byExport.StoryRequest, nil)
+		assert.eq(byExport.schedule, nil)
+		assert.that(byExport.RequestPriority ~= nil)
+		assert.eq(byExport.RequestPriority.changeKind, ChangeKind.Added)
+		assert.that(byExport.createNumberControl ~= nil)
+		assert.eq(byExport.createNumberControl.severity, Severity.Breaking)
+	end)
+
+	suite:case("treats inlined, generic, and recursive structurally identical aliases as unchanged", function()
+		local base = makeSurface("v1.0.0", {
+			wrap = "(box: Box<OldId>, tree: TreeA) -> ()",
+		}, {
+			OldId = {
+				body = "string",
 			},
 			Box = {
 				generics = { "T" },
-				body = "{ value: T, id: <T>(x: T) -> T }",
+				body = "{ item: T }",
+			},
+			TreeA = {
+				body = "{ value: number, next: TreeA? }",
+			},
+		})
+		local head = makeSurface("HEAD", {
+			wrap = "(box: { item: string }, tree: TreeB) -> ()",
+		}, {
+			OldId = {
+				body = "string",
+			},
+			Box = {
+				generics = { "T" },
+				body = "{ item: T }",
+			},
+			TreeA = {
+				body = "{ value: number, next: TreeA? }",
+			},
+			TreeB = {
+				body = "{ value: number, next: TreeB? }",
 			},
 		})
 
 		local report = diffApiSurfaces(base, head)
 
 		assert.eq(report.hasBreakingChanges, false)
-		assert.eq(#report.changes, 0)
+		assert.eq(#report.changes, 1)
+		assert.eq(report.changes[1].exportName, "TreeB")
+		assert.eq(report.changes[1].changeKind, ChangeKind.Added)
+	end)
+
+	suite:case("preserves surrounding generic depth when comparing aliases inside generic functions", function()
+		local base = makeSurface("v1.0.0", {
+			f = "<T>(box: Factory) -> ()",
+		}, {
+			Factory = {
+				body = "{ make: <U>() -> U }",
+			},
+		})
+		local head = makeSurface("HEAD", {
+			f = "<T>(box: { make: <U>() -> T }) -> ()",
+		}, {
+			Factory = {
+				body = "{ make: <U>() -> U }",
+			},
+		})
+
+		local report = diffApiSurfaces(base, head)
+
+		assert.eq(report.hasBreakingChanges, true)
+		assert.eq(report.recommendedBump, BumpKind.Major)
+		assert.eq(#report.changes, 1)
+		assert.eq(report.changes[1].exportName, "f")
+		assert.eq(report.changes[1].severity, Severity.Breaking)
+	end)
+
+	suite:case(
+		"classifies compatible inlined alias widening on a parameter as additive rather than breaking",
+		function()
+			local base = makeSurface("v1.0.0", {
+				f = "(options: Options) -> ()",
+				g = "(options: Options) -> ()",
+			}, {
+				Options = {
+					body = "{ name: string }",
+				},
+			})
+			local head = makeSurface("HEAD", {
+				f = "(options: { name: string, debug: boolean? }) -> ()",
+				g = "(options: { name: string, requiredFlag: boolean }) -> ()",
+			}, {
+				Options = {
+					body = "{ name: string }",
+				},
+			})
+
+			local report = diffApiSurfaces(base, head)
+
+			local byExport: { [string]: types.ApiChange } = {}
+			for _, change in report.changes do
+				byExport[change.exportName :: string] = change
+			end
+
+			assert.that(byExport.f ~= nil)
+			assert.eq(byExport.f.severity, Severity.Additive)
+			assert.eq(byExport.f.path, "f(options).debug")
+
+			assert.that(byExport.g ~= nil)
+			assert.eq(byExport.g.severity, Severity.Breaking)
+			assert.eq(byExport.g.path, "g(options)")
+		end
+	)
+
+	suite:case("still flags switching a return alias when the old alias narrowed incompatibly", function()
+		local base = makeSurface("v1.19.0", {
+			createNumberControl = "() -> SliderControl",
+		}, {
+			ControlType = {
+				body = '"Number" | "Slider"',
+			},
+			SliderControl = {
+				body = "{ type: ControlType }",
+			},
+			NumberControl = {
+				body = "{ type: ControlType }",
+			},
+		})
+		local head = makeSurface("HEAD", {
+			createNumberControl = "() -> NumberControl",
+		}, {
+			ControlType = {
+				body = '"Number" | "Slider"',
+			},
+			SliderControl = {
+				body = '{ type: "Slider" }',
+			},
+			NumberControl = {
+				body = '{ type: "Number" }',
+			},
+		})
+
+		local report = diffApiSurfaces(base, head)
+		local foundCreateNumberBreak = false
+		for _, change in report.changes do
+			if change.exportName == "createNumberControl" then
+				foundCreateNumberBreak = change.severity == Severity.Breaking
+					and change.before == "SliderControl"
+					and change.after == "NumberControl"
+			end
+		end
+
+		assert.eq(foundCreateNumberBreak, true)
 	end)
 end)

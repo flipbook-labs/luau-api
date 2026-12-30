@@ -40,19 +40,14 @@ local function isComparable(
 	return isResolved(baseline, exportKind, name) and isResolved(current, exportKind, name)
 end
 
-local function computeBump(changes: { types.ApiChange }): (types.BumpKind, boolean, boolean)
-	local hasBreakingValue = false
-	local hasBreakingType = false
+local function computeBump(changes: { types.ApiChange }): (types.BumpKind, boolean)
+	local hasBreaking = false
 	local hasAdditive = false
 	local hasNonBreaking = false
 
 	for _, change in changes do
 		if change.severity == Severity.Breaking then
-			if change.exportKind == ExportKind.Type then
-				hasBreakingType = true
-			else
-				hasBreakingValue = true
-			end
+			hasBreaking = true
 		elseif change.severity == Severity.Additive then
 			hasAdditive = true
 		else
@@ -60,14 +55,26 @@ local function computeBump(changes: { types.ApiChange }): (types.BumpKind, boole
 		end
 	end
 
-	if hasBreakingValue then
-		return BumpKind.Major, true, hasBreakingType
-	elseif hasBreakingType or hasAdditive then
-		return BumpKind.Minor, false, hasBreakingType
+	if hasBreaking then
+		return BumpKind.Major, true
+	elseif hasAdditive then
+		return BumpKind.Minor, false
 	elseif hasNonBreaking then
-		return BumpKind.Patch, false, false
+		return BumpKind.Patch, false
 	end
-	return BumpKind.None, false, false
+	return BumpKind.None, false
+end
+
+local function stampChangeMetadata(
+	changes: { types.ApiChange },
+	startIndex: number,
+	exportName: string,
+	location: types.SourceLocation?
+)
+	for index = startIndex, #changes do
+		changes[index].exportName = exportName
+		changes[index].location = location
+	end
 end
 
 local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSurface): types.ApiDiffReport
@@ -86,7 +93,7 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 			afterComparableTypes[name] = typeExport
 		end
 	end
-	local valueTypeContext: diffTypes.TypeContext = {
+	local typeContext: diffTypes.TypeContext = {
 		beforeTypes = beforeComparableTypes,
 		afterTypes = afterComparableTypes,
 	}
@@ -108,14 +115,17 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 				exportKind = ExportKind.Value,
 				changeKind = ChangeKind.Removed,
 				severity = Severity.Breaking,
+				exportName = name,
 				path = name,
 				message = `Removed value export "{name}"`,
 				before = oldExport.signature,
+				location = oldExport.location,
 				declaration = formatDeclaration(ExportKind.Value, name, oldExport.type),
 			})
 		else
 			local oldValue = canonicalizeGenerics(oldExport.type)
 			local newValue = canonicalizeGenerics(newExport.type)
+			local startIndex = #changes + 1
 			diffTypes.diffTypeExprs(
 				oldValue,
 				newValue,
@@ -123,8 +133,9 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 				ExportKind.Value,
 				name,
 				changes,
-				valueTypeContext
+				typeContext
 			)
+			stampChangeMetadata(changes, startIndex, name, oldExport.location)
 		end
 	end
 
@@ -138,9 +149,11 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 				exportKind = ExportKind.Value,
 				changeKind = ChangeKind.Added,
 				severity = Severity.Additive,
+				exportName = name,
 				path = name,
 				message = `Added value export "{name}"`,
 				after = newExport.signature,
+				location = newExport.location,
 				declaration = formatDeclaration(ExportKind.Value, name, newExport.type),
 			})
 		end
@@ -163,16 +176,30 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 				exportKind = ExportKind.Type,
 				changeKind = ChangeKind.Removed,
 				severity = Severity.Breaking,
+				exportName = name,
 				path = name,
 				message = `Removed exported type "{name}"`,
 				before = oldType.signature,
+				location = oldType.location,
 				declaration = formatDeclaration(ExportKind.Type, name, oldType.type, oldType.generics),
 			})
 		else
 			local oldBody, oldGenerics = canonicalizeGenerics(oldType.type, oldType.generics)
 			local newBody, newGenerics = canonicalizeGenerics(newType.type, newType.generics)
-			diffTypes.diffGenerics(oldGenerics, newGenerics, ExportKind.Type, name, changes)
-			diffTypes.diffTypeExprs(oldBody, newBody, Variance.Invariant, ExportKind.Type, name, changes)
+			local startIndex = #changes + 1
+			local typeDepth = if #oldGenerics > 0 or #newGenerics > 0 then 1 else 0
+			diffTypes.diffGenerics(oldGenerics, newGenerics, ExportKind.Type, name, changes, typeContext, typeDepth)
+			diffTypes.diffTypeExprs(
+				oldBody,
+				newBody,
+				Variance.Invariant,
+				ExportKind.Type,
+				name,
+				changes,
+				typeContext,
+				typeDepth
+			)
+			stampChangeMetadata(changes, startIndex, name, oldType.location)
 		end
 	end
 
@@ -186,9 +213,11 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 				exportKind = ExportKind.Type,
 				changeKind = ChangeKind.Added,
 				severity = Severity.Additive,
+				exportName = name,
 				path = name,
 				message = `Added exported type "{name}"`,
 				after = newType.signature,
+				location = newType.location,
 				declaration = formatDeclaration(ExportKind.Type, name, newType.type, newType.generics),
 			})
 		end
@@ -206,7 +235,7 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 		end
 	end
 
-	local bump, hasBreaking, hasBreakingTypes = computeBump(changes)
+	local bump, hasBreaking = computeBump(changes)
 
 	return {
 		schemaVersion = 1,
@@ -215,7 +244,6 @@ local function diffApiSurfaces(baseline: types.ApiSurface, current: types.ApiSur
 		entryModule = current.entryModule,
 		recommendedBump = bump,
 		hasBreakingChanges = hasBreaking,
-		hasBreakingTypeChanges = hasBreakingTypes,
 		changes = changes,
 		noLongerResolved = noLongerResolved,
 		warnings = warnings,

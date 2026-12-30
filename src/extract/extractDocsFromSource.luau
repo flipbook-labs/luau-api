@@ -349,6 +349,8 @@ local function extractDocsFromSource(entryPath: string, lookup: types.SourceLook
 		end
 
 		if stmt.type.tag == "reference" and stmt.type.prefix then
+			local hasTypeArguments = stmt.type.parameters ~= nil and #stmt.type.parameters > 0
+			local isReexport = not hasTypeArguments or stmt.name.text == stmt.type.name.text
 			local targetPath = mod.requires[stmt.type.prefix.text]
 			if targetPath then
 				local targetMod = getModule(targetPath)
@@ -358,7 +360,7 @@ local function extractDocsFromSource(entryPath: string, lookup: types.SourceLook
 					local nextVisited = table.clone(visited)
 					nextVisited[visitKey] = true
 					local targetDoc, targetLoc = resolveTypeDocs(targetPath, targetStmt, nextVisited)
-					return ownDoc or targetDoc, targetLoc
+					return ownDoc or targetDoc, if isReexport then targetLoc else ownLoc
 				end
 			end
 		elseif stmt.type.tag == "reference" and not stmt.type.prefix then
@@ -367,8 +369,8 @@ local function extractDocsFromSource(entryPath: string, lookup: types.SourceLook
 			if sameModTarget and not visited[visitKey] then
 				local nextVisited = table.clone(visited)
 				nextVisited[visitKey] = true
-				local targetDoc, targetLoc = resolveTypeDocs(modulePath, sameModTarget, nextVisited)
-				return ownDoc or targetDoc, targetLoc
+				local targetDoc = resolveTypeDocs(modulePath, sameModTarget, nextVisited)
+				return ownDoc or targetDoc, ownLoc
 			end
 		end
 

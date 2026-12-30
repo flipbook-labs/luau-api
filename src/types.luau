@@ -158,10 +158,13 @@ export type ApiChange = {
 	exportKind: ExportKind,
 	changeKind: ChangeKind,
 	severity: Severity,
+	exportName: string?,
 	path: string,
 	message: string,
 	before: string?,
 	after: string?,
+	-- Baseline definition location, or the new definition location for an added export.
+	location: SourceLocation?,
 	-- The whole export as Luau source. Only an export that was added or removed
 	-- outright has one.
 	declaration: string?,
@@ -179,7 +182,6 @@ export type ApiDiffReport = {
 	entryModule: string,
 	recommendedBump: BumpKind,
 	hasBreakingChanges: boolean,
-	hasBreakingTypeChanges: boolean,
 	changes: { ApiChange },
 	-- Exports whose type luau-lsp could work out in the baseline but not in the
 	-- working tree. They aren't in `changes`, because there's no type to compare,

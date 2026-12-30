@@ -3,28 +3,22 @@ local substituteGenerics = require("./substituteGenerics")
 local types = require("@root/types")
 
 --[[
-	Expands a referenced public type alias with its type arguments, then
-	normalizes any inner function generics starting from `initialDepth` so
-	expanded aliases match the surrounding generic numbering without colliding
-	with outer generic parameters.
+	Expands a generic or non-generic exported type alias for comparison at a given
+	surrounding generic depth so inner generics never collide with outer ones.
 ]]
 local function instantiateTypeExport(
 	typeExport: types.TypeExport,
-	arguments: { types.TypeExpr }?,
-	initialDepth: number?
+	typeArguments: { types.TypeExpr }?,
+	initialDepth: number
 ): types.TypeExpr
 	if #typeExport.generics == 0 then
 		local canonical = canonicalizeGenerics(typeExport.type, nil, initialDepth)
 		return canonical
 	end
 
-	local args = arguments or {}
 	local bindings: { [string]: types.TypeExpr } = {}
 	for index, generic in typeExport.generics do
-		if generic.isPack then
-			continue
-		end
-		local bound = args[index]
+		local bound = if typeArguments then typeArguments[index] else nil
 		if not bound and generic.default then
 			bound = substituteGenerics(generic.default, bindings)
 		end

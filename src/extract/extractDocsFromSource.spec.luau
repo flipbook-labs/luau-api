@@ -212,4 +212,65 @@ return helper
 			assert.eq(entry.doc.description, "Helper exported through a frozen table.")
 		end
 	end)
+
+	suite:case("keeps the exported type's own line for same-module and parameterized aliases", function()
+		local files: { [string]: string } = {
+			["src/init.luau"] = [[
+local ControlTypes = require("@self/ControlTypes")
+
+export type BooleanControl = ControlTypes.BooleanControl
+export type ColourControl = ControlTypes.ColourControl
+export type SelectControl<T> = ControlTypes.SelectControl<T>
+
+return {}
+]],
+			["src/ControlTypes.luau"] = [[
+--- Base control shape.
+type BaseControl<T> = {
+	default: T?,
+}
+
+export type BooleanControl = BaseControl<boolean>
+--- Color picker control.
+export type ColorControl = BaseControl<Color3>
+export type ColourControl = ColorControl
+export type SelectControl<T> = {
+	items: { T },
+}
+
+return {}
+]],
+		}
+
+		local docs = extractFromFixtures(files)
+
+		assert.that(docs.types.BooleanControl ~= nil)
+		assert.that(docs.types.BooleanControl.location ~= nil)
+		if docs.types.BooleanControl.location then
+			assert.eq(docs.types.BooleanControl.location.file, "src/ControlTypes.luau")
+			assert.eq(docs.types.BooleanControl.location.line, 6)
+		end
+		assert.that(docs.types.BooleanControl.doc ~= nil)
+		if docs.types.BooleanControl.doc then
+			assert.eq(docs.types.BooleanControl.doc.description, "Base control shape.")
+		end
+
+		assert.that(docs.types.ColourControl ~= nil)
+		assert.that(docs.types.ColourControl.location ~= nil)
+		if docs.types.ColourControl.location then
+			assert.eq(docs.types.ColourControl.location.file, "src/ControlTypes.luau")
+			assert.eq(docs.types.ColourControl.location.line, 9)
+		end
+		assert.that(docs.types.ColourControl.doc ~= nil)
+		if docs.types.ColourControl.doc then
+			assert.eq(docs.types.ColourControl.doc.description, "Color picker control.")
+		end
+
+		assert.that(docs.types.SelectControl ~= nil)
+		assert.that(docs.types.SelectControl.location ~= nil)
+		if docs.types.SelectControl.location then
+			assert.eq(docs.types.SelectControl.location.file, "src/ControlTypes.luau")
+			assert.eq(docs.types.SelectControl.location.line, 10)
+		end
+	end)
 end)
